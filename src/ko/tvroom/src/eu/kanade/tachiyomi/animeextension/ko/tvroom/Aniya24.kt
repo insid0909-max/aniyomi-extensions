@@ -190,12 +190,8 @@ class Aniya24 : AnimeHttpSource(), ConfigurableAnimeSource {
         val p = prefs() ?: return "🛡 보안 확인 기록 없음"
         val f = SimpleDateFormat("MM.dd HH:mm", Locale.KOREA).apply { timeZone = TimeZone.getTimeZone("Asia/Seoul") }
         val pass = p.getLong(CF_PASS_AT, 0L)
-        val kept = p.getLong(CF_KEPT_MIN, -1L)
-        val parts = mutableListOf(if (pass > 0) "마지막 통과 ${f.format(java.util.Date(pass))}" else "통과 기록 없음")
-        if (kept >= 0) parts += "앞 통과 약 ${kept}분 뒤 다시 확인"
-        p.getString(CF_LAST_CF_LIST, null)?.let { parts += "보안 확인 거친 목록 $it" }
-        p.getString(CF_LAST_LIST, null)?.let { parts += "마지막 목록 $it" }
-        return "🛡 보안 확인: " + parts.joinToString(" · ")
+        // 측정용 숫자(유지 시간·목록 시간)는 빼고 마지막 통과 시각만 (망가요미판 0.1.14 와 같게)
+        return "🛡 보안 확인: " + if (pass > 0) "마지막 통과 ${f.format(java.util.Date(pass))}" else "통과 기록 없음"
     }
 
     // User-Agent 는 휴대폰 웹뷰의 실제 값(WebUa) — 앱 기본값(PC 크롬 이름)이면 웹뷰에서 푼 Cloudflare 확인이 계속 다시 걸림

@@ -1021,7 +1021,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : AnimeHttpSource(), Configurab
         private const val SITE_MARKER = "HOOHOO TV"
         private val DISCOVER_LOCK = Any()
         private val SUBDOMAIN_REGEX = Regex("""^([a-z])([a-z])\.hoohootv(\d+)\.([a-z]{2,6})$""")
-        private const val DEFAULT_BASE_URL = "https://ah.hoohootv464.xyz"
+        private const val DEFAULT_BASE_URL = "https://je.hoohootv483.xyz"
         private const val RATE_GAP_MS = 350L
         private const val POSTER_RETRY_MS = 800L
         private val CF_CHALLENGE = Regex("""<title>\s*Just a moment|id=["']cf-chl|challenge-platform|cf_chl_opt""", RegexOption.IGNORE_CASE)

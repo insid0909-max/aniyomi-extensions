@@ -612,7 +612,7 @@ class TVwiki : AnimeHttpSource(), ConfigurableAnimeSource {
         private const val PREF_DOMAIN_KEY = "pref_domain_key"
         private const val PREF_AUTO_DOMAIN = "pref_auto_domain"
         private val DISCOVER_LOCK = Any()
-        private const val DEFAULT_BASE_URL = "https://tvwiki57.net"
+        private const val DEFAULT_BASE_URL = "https://tvwiki68.net"
         private val GUIDE_URLS = listOf("https://tvwiki.store/", "https://t.me/s/tvwiki_link", "https://tvwikiurl.net/")
         private const val LABEL = "티비위키"
         private const val RATE_GAP_MS = 350L
