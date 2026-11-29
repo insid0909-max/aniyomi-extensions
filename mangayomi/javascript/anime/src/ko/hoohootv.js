@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.5",
+    "version": "0.2.6",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -25,6 +25,44 @@ try{window.addEventListener("error",e=>err("JS",e.error||{name:"Error",message:e
 function add(u,explicit){try{u=new URL(String(u||""),location.href).href;if(!/^https?:/.test(u))return;const p=u.split(/[?#]/)[0];if((/\.m3u8$/i.test(p)||explicit)&&!urls.some(x=>x.url===u))urls.push({url:u,explicit:!!explicit});const m=/[?&]mu=([^&]+)/i.exec(u);if(m)add(decodeURIComponent(m[1].replace(/\+/g," ")),false)}catch(e){err("URL",e)}}
 function item(x){if(!x)return;add(x.file,x.type==="hls");for(const s of x.sources||[])add(s.file,s.type==="hls"||/mpegurl/i.test(s.type||""));for(const t of x.tracks||[])if(/^(?:captions|subtitles)$/.test(t.kind||"")){try{const u=new URL(t.file,location.href).href;if(/^https?:/.test(u)&&!tracks.some(x=>x.file===u))tracks.push({file:u,label:String(t.label||"자막")})}catch(e){err("subtitle",e)}}}
 function tick(){if(done)return;n++;let jw=false;try{if(typeof jwplayer==="function"){const p=jwplayer();jw=!!p;if(p){item(p.getPlaylistItem&&p.getPlaylistItem());for(const x of p.getPlaylist&&p.getPlaylist()||[])item(x);if(!play&&p.setMute&&p.play){play=true;p.setMute(true);p.play()}}}}catch(e){err("JW",e)}try{for(const v of document.querySelectorAll("video")){add(v.currentSrc,false);add(v.src,false);if(!v.__hhPlay){v.__hhPlay=true;v.muted=true;const p=v.play();if(p&&p.catch)p.catch(e=>err("video play",e))}}for(const s of document.querySelectorAll("video source[src]"))add(s.src,/mpegurl/i.test(s.type||""));for(const e of performance.getEntriesByType("resource"))add(e.name,false);for(const f of document.querySelectorAll("iframe")){const u=f.src;if(/^https?:/.test(u)&&!children.includes(u))children.push(u)}}catch(e){err("scan",e)}let page;try{page=state();const key=JSON.stringify([page.url,page.readyState,page.title,page.frameCount,jw]);if(key!==last){last=key;timeline.push({ms:Date.now()-started,url:page.url,readyState:page.readyState});if(timeline.length>6)timeline.shift()}}catch(e){err("state",e);page={url:cut(location.href),readyState:"state-error"}}if((urls.length||n>=35)&&window.flutter_inappwebview&&window.flutter_inappwebview.callHandler){done=true;window.flutter_inappwebview.callHandler("setResponse",JSON.stringify({urls:urls.slice(0,4),subtitles:tracks.slice(0,8),children:children.slice(0,4),ua:navigator.userAgent,jw,videoCount:document.querySelectorAll("video").length,page,timeline,errors}));return}if(n<40)setTimeout(tick,350)}tick()}
+// ── 보안 확인 공통 (2026-11-29, 티비착 방식): Cloudflare "Just a moment"·AWS 보안확인(202) 화면이면
+// 숨은 웹뷰로 같은 주소를 열어 통과시키고(통과 쿠키는 앱 통신과 같이 씀) 진짜 화면 글을 받는다. 매번 시간 제한 안에서만, 한 번에 하나만.
+const SEC_RE = /<title>\s*Just a moment|id=["']cf-chl|challenge-platform|cf_chl_opt|awswaf|AwsWafIntegration|gokuProps/i;
+function secIs(code, body) {
+    code = Number(code); body = String(body || "");
+    if (SEC_RE.test(body)) return true;
+    if (code === 202 && body.length < 3000) return true;
+    return code === 403 && (body.length < 30000 || /cloudflare|cf-ray/i.test(body));
+}
+function secKind(code, body) {
+    body = String(body || "");
+    return /awswaf|AwsWaf|gokuProps/i.test(body) || Number(code) === 202 ? "AWS 보안 확인" : /Just a moment|cf-chl|challenge-platform|cf_chl/i.test(body) ? "Cloudflare 보안 확인" : "접근 막힘";
+}
+let SEC_BUSY = null;
+async function secPass(url, waitMs) {
+    if (typeof evaluateJavascriptViaWebview !== "function") return null;
+    if (SEC_BUSY) { try { await SEC_BUSY; } catch (e) { /* 앞 통과 실패 */ } }
+    const re = SEC_RE.source.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    const script = "(function(){var R=new RegExp('" + re + "','i'),done=false;function ok(h){return h&&h.length>3000&&!R.test(h);}" +
+        "function send(h){if(done)return;done=true;window.flutter_inappwebview.callHandler('setResponse',h);}" +
+        "function f(){var h=document.documentElement.outerHTML;if(ok(h)){send(h);return true;}return false;}" +
+        "if(f())return;var n=0,t=setInterval(function(){if(done||f()){clearInterval(t);return;}n++;" +
+        "if(n%5===0&&window.fetch){fetch(location.href,{credentials:'include'}).then(function(r){return r.text();})" +
+        ".then(function(h){if(ok(h)){clearInterval(t);send(h);}}).catch(function(){});}},300);})();";
+    const ms = Math.max(3000, waitMs || 15000);
+    const job = (async () => {
+        try {
+            const timeout = new Promise((ok) => setTimeout(() => ok(null), ms));
+            const r = await Promise.race([evaluateJavascriptViaWebview(url, {}, [script], Math.ceil(ms / 1000)), timeout]);
+            const h = r == null ? "" : String(r);
+            return h.length > 3000 && !SEC_RE.test(h) ? h : null;
+        } catch (e) {
+            return null;
+        }
+    })();
+    SEC_BUSY = job;
+    try { return await job; } finally { if (SEC_BUSY === job) SEC_BUSY = null; }
+}
 class DefaultExtension extends MProvider{
 pref(k,d=""){try{const sp=new SharedPreferences(),v=sp.getString("hh_"+k,"");if(v!==""&&v!=null)return String(v);if(["domain","auto","quality"].indexOf(k)<0)return d;const g=sp.get("hh_"+k);return String(g??d)}catch(_){return d}}
 save(k,v){try{new SharedPreferences().setString("hh_"+k,String(v))}catch(_){}}
@@ -34,7 +72,7 @@ getHeaders(u){const o=origin(u)||this.getBaseUrl();return {"User-Agent":HH_UA,Re
 async request(u,r){const h={Referer:r||this.getBaseUrl()+"/"};try{return await this.client.get(u,h)}catch(_){return this.client.get(u,{...h,"User-Agent":HH_UA})}}
 async adopt(u){if(!site(u))return false;const r=await this.request(u+"/home",u+"/");if(Number(r.statusCode)!==200||!String(r.body).includes("/detail/"))return false;this._site=u;this.save("auto_domain",u);this._cache?.clear();return true}
 async discover(){if(this.pref("auto","true")==="false"||Date.now()-Number(this.pref("discover_at","0"))<60000)return false;this.save("discover_at",Date.now());const c=[];try{const r=await this.client.get("https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json",{}),u=String(JSON.parse(String(r.body||"{}")).domains?.hoohootv?.baseUrl||"").replace(/\/+$/,"");if(site(u))c.push(u)}catch(_){}try{const r=await this.request("https://telegra.ph/%ED%9B%84%ED%9B%84%ED%8B%B0%EB%B9%84-%EC%B5%9C%EC%8B%A0-%EC%A3%BC%EC%86%8C-09-03");for(const u of String(r.body||"").match(/https:\/\/[a-z]{2}\.hoohootv\d+\.xyz/gi)||[])c.push(u.toLowerCase())}catch(_){}for(const u of [...new Set(c)].slice(0,4))if(u!==this.getBaseUrl()&&await this.adopt(u)){if(this.pref("domain").trim())this.save("domain",u);return true}return false}
-async html(p,page=1){let r;try{r=await this.request(this.getBaseUrl()+String(p).replace(/[^\x00-\x7f]+/g,encodeURIComponent))}catch(_){if(await this.discover())return this.html(p,page);throw Error("후후티비 연결 실패. 현재 주소를 확인해 주세요. ["+String((_&&_.message)||_).replace(/\s+/g," ").substring(0,90)+"]")}const s=Number(r.statusCode),b=String(r.body||"");if(s===451)throw Error("HTTP 451: 접근이 제한되었습니다.");if(s===403||/<title>\s*Just a moment|id=["']cf-chl/i.test(b))throw Error("웹뷰에서 사이트 인증을 직접 확인해 주세요.");if(s===404&&page>1)return "";if(s>=500&&await this.discover())return this.html(p,page);if(s!==200)throw Error("후후티비 HTTP "+s);return b}
+async html(p,page=1){let r;const U=this.getBaseUrl()+String(p).replace(/[^\x00-\x7f]+/g,encodeURIComponent);try{r=await this.request(U)}catch(_){if(await this.discover())return this.html(p,page);throw Error("후후티비 연결 실패. 현재 주소를 확인해 주세요. ["+String((_&&_.message)||_).replace(/\s+/g," ").substring(0,90)+"]")}let s=Number(r.statusCode),b=String(r.body||"");if(s===451)throw Error("HTTP 451: 접근이 제한되었습니다.");if(secIs(s,b)){const w=await secPass(U,15000);if(w)return w;try{const r2=await this.request(U);s=Number(r2.statusCode);b=String(r2.body||"")}catch(_){}if(secIs(s,b))throw Error(secKind(s,b)+"을 자동으로 마치지 못했어요. 오른쪽 위 지구본(웹뷰)으로 한 번 열었다 닫은 뒤 다시 불러오세요. [목록·작품 · HTTP "+s+" · "+U.replace(/^https?:\/\//,"").split("?")[0].substring(0,50)+"]")}if(s===404&&page>1)return "";if(s>=500&&await this.discover())return this.html(p,page);if(s!==200)throw Error("후후티비 HTTP "+s);return b}
 cards(h){const out=[],seen=new Set(),hit=this.cards0(h,out,seen);if(out.length)return out;for(const a of new Document(h).select("a[href*='/detail/']")){const i=first(a,"img");if(!i)continue;let link;try{link=detail(attr(a,"href"))}catch(_){continue}const name=attr(i,"alt")||attr(a,"title");if(!name||seen.has(link))continue;seen.add(link);out.push({name,link,imageUrl:absolute(this.getBaseUrl()+"/",attr(i,"data-src")||attr(i,"src"))})}return out}
 cards0(h,out,seen){for(const box of new Document(h).select("li")){const a=first(box,"a.thumb[href*='/detail/']")||first(box,"a[href*='/detail/']"),i=first(a,"img");if(!a||!i)continue;let link;try{link=detail(attr(a,"href"))}catch(_){continue}const name=text(first(box,".subject a"))||attr(i,"alt")||attr(a,"title");if(!name||seen.has(link))continue;seen.add(link);out.push({name,link,imageUrl:absolute(this.getBaseUrl()+"/",attr(i,"data-src")||attr(i,"src"))})}return out}
 async listing(p,n){if(!Number.isSafeInteger(n)||n<1)throw Error("목록 페이지 오류");const c=this._cache||(this._cache=new Map()),k=p+"|"+n,h=c.get(k);if(h&&Date.now()-h.t<300000)return h.v;const b=await this.html(p+(p.includes("?")?"&":"?")+"page="+n,n),list=this.cards(b),v={list,hasNextPage:list.length>0&&[...b.matchAll(/[?&](?:amp;)?page=(\d+)/g)].some(m=>+m[1]>n)};if(list.length){c.set(k,{t:Date.now(),v});if(c.size>20)c.delete(c.keys().next().value)}return v}
