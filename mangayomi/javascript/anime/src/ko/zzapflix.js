@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.1",
+    "version": "0.1.2",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/zzapflix.js"
@@ -70,7 +70,7 @@ class DefaultExtension extends MProvider {
     diag(msg) {
         try {
             const prefs = new SharedPreferences();
-            const old = String(prefs.get("diag") || "").split("\n").filter((x) => x);
+            const old = String(zzGet("diag", "") || "").split("\n").filter((x) => x);
             old.push(String(msg).substring(0, 160));
             while (old.length > 8) old.shift();
             prefs.set("diag", old.join("\n"));
@@ -454,7 +454,7 @@ class DefaultExtension extends MProvider {
     getFilterList() {
         let diag = [];
         try {
-            diag = String(new SharedPreferences().get("diag") || "").split("\n").filter((x) => x);
+            diag = String(zzGet("diag", "") || "").split("\n").filter((x) => x);
         } catch (e) {
             diag = [];
         }
@@ -667,7 +667,16 @@ function zzPrefs() {
     try { return new SharedPreferences(); } catch (e) { return null; }
 }
 function zzGet(k, d) {
-    try { const p = zzPrefs(); const v = p ? p.getString(k, d === undefined ? "" : d) : null; return v === null || v === undefined ? (d === undefined ? "" : d) : String(v); } catch (e) { return d === undefined ? "" : d; }
+    // 확장이 저장한 값은 getString, 설정 화면에 직접 넣은 값은 get 으로만 읽힘 → 둘 다 봄 (2026-11-29)
+    const dd = d === undefined ? "" : d;
+    try {
+        const p = zzPrefs();
+        if (!p) return dd;
+        const v = p.getString(k, "");
+        if (v !== null && v !== undefined && v !== "") return String(v);
+        const g = p.get(k);
+        return g === null || g === undefined || g === "" ? dd : String(g);
+    } catch (e) { return dd; }
 }
 function zzSet(k, v) {
     try { const p = zzPrefs(); if (p) p.setString(k, String(v)); } catch (e) { /* 저장 실패는 무시 */ }

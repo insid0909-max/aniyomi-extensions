@@ -9,7 +9,7 @@ const mangayomiSources = [{
     "itemType": 0,
     "isNsfw": true,
     "hasCloudflare": false,
-    "version": "0.1.0",
+    "version": "0.1.1",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "manga/src/ko/yatoon.js"
@@ -49,7 +49,8 @@ class DefaultExtension extends MProvider {
 
     getBaseUrl() {
         let v = "";
-        try { v = String(new SharedPreferences().get("yatoon_domain") || "").trim().replace(/\/+$/, ""); } catch (e) { v = ""; }
+        // 붙여 넣기로 저장한 주소(setString)는 getString, 설정 화면 값은 get 으로 읽힘 → 둘 다 (2026-11-29)
+        try { const sp = new SharedPreferences(); v = String(sp.getString("yatoon_domain", "") || sp.get("yatoon_domain") || "").trim().replace(/\/+$/, ""); } catch (e) { v = ""; }
         if (v && !/^https?:\/\//i.test(v)) v = "https://" + v;
         return DOMAIN_RE.test(v) ? v : DEFAULT_BASE_URL;
     }
@@ -350,5 +351,114 @@ class DefaultExtension extends MProvider {
             x.name = lead && parseFloat(lead[1]) === v && !/^\s*\d+(?:\.\d+)?\s*[-.,]\s*\d/.test(plain) ? plain : `${fmt(v)}. ${plain}`;
         }
         return d;
+    };
+})();
+
+// ---------- 0.1.1 (2026-11-29) 다른 정식 확장과 같은 공통 기능: 📝 업데이트 줄 · 📡 주소 줄 · 주소 자동 찾기 ----------
+// 주소 찾기: 접속 실패·5xx·451 이면 ① 저장소 주소 목록(domains.json "yatoon") ② 지금 주소가 넘겨 주는 주소(301·302)
+// ③ 번호 +1~+5 — 첫 화면이 200 이고 "webtoon-card" 가 보이는 진짜 사이트일 때만 자동 주소로 저장(직접 넣은 주소도 고침).
+// 6시간에 한 번(첫 쪽 목록 때) 주소 목록에 더 큰 번호가 있고 열리면 미리 옮김. 업데이트 내역·최신 버전은 1시간에 한 번.
+const YT_DOMAINS_URL = "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json";
+const YT_NOTES_URL = "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/changelog.json";
+const YT_INDEX_URL = "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/mangayomi/manga_index.json";
+(function () {
+    const proto = DefaultExtension.prototype;
+    const sp = () => { try { return new SharedPreferences(); } catch (e) { return null; } };
+    const get = (k, d) => { try { const p = sp(); const v = p ? p.getString(k, "") : ""; return v === null || v === undefined || v === "" ? (d === undefined ? "" : d) : String(v); } catch (e) { return d === undefined ? "" : d; } };
+    const set = (k, v) => { try { const p = sp(); if (p) p.setString(k, String(v)); } catch (e) { /* 무시 */ } };
+    const num = (u) => { const m = /yatoon(\d+)\./i.exec(String(u || "")); return m ? Number(m[1]) : 0; };
+    const norm = (u) => { u = String(u || "").trim().replace(/\/+$/, "").replace(/^http:\/\//i, "https://"); if (u && !/^https:\/\//i.test(u)) u = "https://" + u; return DOMAIN_RE.test(u) ? u.toLowerCase() : ""; };
+    const stamp = () => { const d = new Date(Date.now() + 9 * 3600000), p = (n) => String(n).padStart(2, "0"); return p(d.getUTCMonth() + 1) + "." + p(d.getUTCDate()) + " " + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()); };
+
+    // 지금 주소: 직접 넣은 주소(설정·붙여 넣기) > 자동으로 찾은 주소 > 기본 주소 — 번호가 더 큰 쪽이 있으면 그쪽
+    const gb = proto.getBaseUrl;
+    proto.getBaseUrl = function () {
+        const manual = gb.apply(this, arguments);
+        const auto = norm(get("yatoon_auto_domain"));
+        const hasManual = manual !== DEFAULT_BASE_URL;
+        if (auto && (!hasManual || num(auto) > num(manual))) return auto;
+        return manual;
+    };
+    // 진짜 야툰 첫 화면인지 (200 + 작품 카드)
+    proto.ytReal = async function (base) {
+        try { const r = await this.client.get(base + "/", { "Referer": base + "/" }); return Number(r.statusCode) === 200 && String(r.body || "").includes("webtoon-card"); } catch (e) { return false; }
+    };
+    proto.ytAdopt = async function (base, why) {
+        if (!base || !(await this.ytReal(base))) return false;
+        set("yatoon_auto_domain", base);
+        if (gb.call(this) !== DEFAULT_BASE_URL) set("yatoon_domain", base); // 직접 넣은 주소도 새 주소로
+        set("yatoon_listed_note", stamp() + " " + why + " → " + base.replace(/^https:\/\//, "") + " 로 바꿈");
+        return true;
+    };
+    proto.ytListed = async function () {
+        try { const r = await this.client.get(YT_DOMAINS_URL, {}); return norm((((JSON.parse(String(r.body || "{}")).domains || {}).yatoon) || {}).baseUrl); } catch (e) { return ""; }
+    };
+    proto.ytDiscover = async function () {
+        if (Date.now() - (Number(get("yatoon_discover_at", "0")) || 0) < 60000) return false;
+        set("yatoon_discover_at", Date.now());
+        const cur = this.getBaseUrl();
+        const listed = await this.ytListed();
+        if (listed && listed !== cur && (await this.ytAdopt(listed, "주소 목록"))) return true;
+        try {
+            const r = await new Client({ useDartHttpClient: true, followRedirects: false }).get(cur + "/", {});
+            const loc = norm(String((r.headers && (r.headers.location || r.headers.Location)) || "").replace(/^(https?:\/\/[^/]+).*$/, "$1"));
+            if (loc && loc !== cur && (await this.ytAdopt(loc, "넘김"))) return true;
+        } catch (e) { /* 번호 짐작으로 */ }
+        const n = num(cur);
+        for (let i = 1; n && i <= 5; i++) if (await this.ytAdopt(cur.replace(/yatoon\d+/i, "yatoon" + (n + i)), "번호 찾기")) return true;
+        set("yatoon_listed_note", stamp() + " 새 주소를 못 찾음");
+        return false;
+    };
+    // 접속 실패·5xx·451 이면 주소를 찾아 한 번 더
+    const rq = proto.req;
+    proto.req = async function (path) {
+        try {
+            return await rq.apply(this, arguments);
+        } catch (e) {
+            const m = String((e && e.message) || e);
+            if (!/접속 실패 \[(?!HTTP 4(?!51))/.test(m)) throw e; // 연결 실패·5xx·451 만 (404 등은 그대로)
+            if (await this.ytDiscover()) return rq.apply(this, arguments);
+            throw new Error(m + " · 새 주소를 못 찾았어요. 잠시 뒤 다시 하거나 검색창에 새 주소(yatoonNNN.asia)를 붙여 넣어 주세요");
+        }
+    };
+    // 6시간에 한 번 주소 목록에 더 큰 번호가 있으면 미리 옮김 + 1시간에 한 번 업데이트 내역·최신 버전
+    proto.ytFollow = async function () {
+        const jobs = [];
+        if (Date.now() - (Number(get("yatoon_listed_at", "0")) || 0) >= 6 * 3600000) {
+            set("yatoon_listed_at", Date.now());
+            jobs.push((async () => {
+                const cur = this.getBaseUrl(), listed = await this.ytListed();
+                if (!listed) return set("yatoon_listed_note", stamp() + " 목록 못 받음");
+                if (num(listed) <= num(cur)) return set("yatoon_listed_note", stamp() + " 같음");
+                if (!(await this.ytAdopt(listed, "새 주소"))) set("yatoon_listed_note", stamp() + " " + listed.replace(/^https:\/\//, "") + " 가 아직 안 열려 그대로");
+            })());
+        }
+        if (Date.now() - (Number(get("yatoon_notes_at", "0")) || 0) >= 3600000) {
+            set("yatoon_notes_at", Date.now());
+            jobs.push((async () => {
+                try { const r = await this.client.get(YT_NOTES_URL, {}), b = String(r.body || ""); if (Number(r.statusCode) === 200 && b.trim().startsWith("{")) set("notes_json", b); } catch (e) { /* 다음 기회 */ }
+                try { const r = await this.client.get(YT_INDEX_URL, {}), a = JSON.parse(String(r.body || "[]")); const hit = (Array.isArray(a) ? a : []).find((x) => x && String(x.sourceCodeUrl || "").endsWith("/yatoon.js")); if (hit && hit.version) set("ver_latest", String(hit.version)); } catch (e) { /* 다음 기회 */ }
+            })());
+        }
+        if (jobs.length) await Promise.race([Promise.all(jobs.map((j) => j.catch(() => 0))), new Promise((r) => setTimeout(r, 6000))]);
+    };
+    const ls = proto.listing;
+    proto.listing = async function (params, page) {
+        if (Number(page) === 1) { try { await this.ytFollow(); } catch (e) { /* 다음 기회 */ } }
+        return ls.apply(this, arguments);
+    };
+    // 필터 맨 위: 📝 버전·마지막 내역, 📡 지금 주소·마지막 주소 확인
+    const verCmp = (a, b) => { const x = String(a || "").split(".").map((n) => parseInt(n, 10) || 0), y = String(b || "").split(".").map((n) => parseInt(n, 10) || 0); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
+    const fl = proto.getFilterList;
+    proto.getFilterList = function () {
+        const hd = (name) => ({ type_name: "HeaderFilter", name, _status: true });
+        const mine = mangayomiSources[0].version, latest = get("ver_latest");
+        let last = null;
+        try { last = ((JSON.parse(get("notes_json", "{}")).items || {}).yatoon || []).filter((x) => x && x.t)[0]; } catch (e) { last = null; }
+        const tail = last ? " · " + String(last.d || "").substring(5).replace("-", ".") + " " + String(last.t).replace(/^망가요미:\s*/, "") : "";
+        const ver = latest && verCmp(latest, mine) > 0 ? "📝 ⚠️ OLD " + mine + " → 새 버전 " + latest + " 있음, 확장 화면에서 업데이트" : "📝 " + (latest ? "🆕 NEW " : "") + mine + tail;
+        const note = get("yatoon_listed_note");
+        const addr = "📡 주소: " + this.getBaseUrl().replace(/^https:\/\//, "") + (note ? " · 🔎 " + note : "");
+        return [hd(ver), hd(addr)].concat(fl.apply(this, arguments) || []);
     };
 })();
