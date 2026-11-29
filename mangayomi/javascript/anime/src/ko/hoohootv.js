@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.2",
+    "version": "0.2.3",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -26,7 +26,7 @@ function add(u,explicit){try{u=new URL(String(u||""),location.href).href;if(!/^h
 function item(x){if(!x)return;add(x.file,x.type==="hls");for(const s of x.sources||[])add(s.file,s.type==="hls"||/mpegurl/i.test(s.type||""));for(const t of x.tracks||[])if(/^(?:captions|subtitles)$/.test(t.kind||"")){try{const u=new URL(t.file,location.href).href;if(/^https?:/.test(u)&&!tracks.some(x=>x.file===u))tracks.push({file:u,label:String(t.label||"자막")})}catch(e){err("subtitle",e)}}}
 function tick(){if(done)return;n++;let jw=false;try{if(typeof jwplayer==="function"){const p=jwplayer();jw=!!p;if(p){item(p.getPlaylistItem&&p.getPlaylistItem());for(const x of p.getPlaylist&&p.getPlaylist()||[])item(x);if(!play&&p.setMute&&p.play){play=true;p.setMute(true);p.play()}}}}catch(e){err("JW",e)}try{for(const v of document.querySelectorAll("video")){add(v.currentSrc,false);add(v.src,false);if(!v.__hhPlay){v.__hhPlay=true;v.muted=true;const p=v.play();if(p&&p.catch)p.catch(e=>err("video play",e))}}for(const s of document.querySelectorAll("video source[src]"))add(s.src,/mpegurl/i.test(s.type||""));for(const e of performance.getEntriesByType("resource"))add(e.name,false);for(const f of document.querySelectorAll("iframe")){const u=f.src;if(/^https?:/.test(u)&&!children.includes(u))children.push(u)}}catch(e){err("scan",e)}let page;try{page=state();const key=JSON.stringify([page.url,page.readyState,page.title,page.frameCount,jw]);if(key!==last){last=key;timeline.push({ms:Date.now()-started,url:page.url,readyState:page.readyState});if(timeline.length>6)timeline.shift()}}catch(e){err("state",e);page={url:cut(location.href),readyState:"state-error"}}if((urls.length||n>=35)&&window.flutter_inappwebview&&window.flutter_inappwebview.callHandler){done=true;window.flutter_inappwebview.callHandler("setResponse",JSON.stringify({urls:urls.slice(0,4),subtitles:tracks.slice(0,8),children:children.slice(0,4),ua:navigator.userAgent,jw,videoCount:document.querySelectorAll("video").length,page,timeline,errors}));return}if(n<40)setTimeout(tick,350)}tick()}
 class DefaultExtension extends MProvider{
-pref(k,d=""){try{const sp=new SharedPreferences(),v=sp.getString("hh_"+k,"");if(v!==""&&v!=null)return String(v);const g=sp.get("hh_"+k);return String(g??d)}catch(_){return d}}
+pref(k,d=""){try{const sp=new SharedPreferences(),v=sp.getString("hh_"+k,"");if(v!==""&&v!=null)return String(v);if(["domain","auto","stage","quality"].indexOf(k)<0)return d;const g=sp.get("hh_"+k);return String(g??d)}catch(_){return d}}
 save(k,v){try{new SharedPreferences().setString("hh_"+k,String(v))}catch(_){}}
 getBaseUrl(){const m=this.pref("domain").trim().replace(/\/+$/,"");if(m&&!site(m))throw Error("후후티비의 https 주소를 입력해 주세요.");const a=this.pref("auto_domain");return m||this._site||(site(a)?a:mangayomiSources[0].baseUrl)}
 get client(){return this._client||(this._client=new Client({timeout:6,connectTimeout:4}))}

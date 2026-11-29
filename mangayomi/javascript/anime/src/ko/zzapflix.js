@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.3",
+    "version": "0.1.4",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/zzapflix.js"
@@ -48,7 +48,7 @@ const SEARCH_PATH = "/mobile/search.php?sfl=" + encodeURIComponent("common_title
 class DefaultExtension extends MProvider {
     constructor() {
         super();
-        zzSync();
+        // 0.1.4: 생성자에서는 설정을 읽지 않음 (각 입구에서 zzSync)
         this.client = new Client({ timeout: 20, connectTimeout: 8 });
     }
 
@@ -649,6 +649,7 @@ class DefaultExtension extends MProvider {
 
 // ---------- 0.1.0 정식 등록: 주소 따라가기 · 선호 화질 · 인기/최신 탭 규칙 · 📝 상태 줄 ----------
 const ZZ_KEY = "zzap";
+const ZZ_PREF_KEYS = ["zzap_domain", "zzap_auto", "zzap_quality"];
 const ZZ_HOST_RE = /^(?:www\.)?zzap\d+\.[a-z]{2,6}$/i;
 const ZZ_DOMAINS_URL = "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json";
 const ZZ_NOTES_URL = "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/changelog.json";
@@ -678,6 +679,8 @@ function zzGet(k, d) {
         if (!p) return dd;
         const v = p.getString(k, "");
         if (v !== null && v !== undefined && v !== "") return String(v);
+        // 0.1.4: get 은 설정 화면에 있는 키만 — 없는 키는 앱이 확장을 다시 실행해 기본값을 찾다가(생성자에서 또 읽으면 끝없이) 앱이 꺼짐
+        if (ZZ_PREF_KEYS.indexOf(k) < 0) return dd;
         const g = p.get(k);
         return g === null || g === undefined || g === "" ? dd : String(g);
     } catch (e) { return dd; }
