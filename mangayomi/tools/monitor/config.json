@@ -38,27 +38,8 @@
    "regex": "tvwiki\\d+\\.net"
   }
  ],
- "sites": [
-  {
-   "name": "고고티비",
-   "currentFrom": {
-    "file": "src/ko/tvroom/src/eu/kanade/tachiyomi/animeextension/ko/tvroom/GogoTV.kt",
-    "regex": "DEFAULT_BASE_URL = \"(https://gogotv\\d+\\.xyz)\""
-   },
-   "pattern": "^https://gogotv(\\d+)\\.xyz$",
-   "format": "https://gogotv{n}.xyz",
-   "probe": "/",
-   "marker": "gogoTV",
-   "range": [
-    -2,
-    30
-   ],
-   "key": "gogotv"
-  }
- ],
+ "sites": [],
  "replaceIn": [
-  "src/ko/tvroom/src/eu/kanade/tachiyomi/animeextension/ko/tvroom/GogoTV.kt",
-  "mangayomi/javascript/anime/src/ko/gogotv.js",
   "mangayomi/anime_index.json",
   "domains.json"
  ],
@@ -66,12 +47,6 @@
   "mangayomi/anime_index.json"
  ],
  "health": [
-  {
-   "name": "고고티비 (망가요미)",
-   "file": "mangayomi/javascript/anime/src/ko/gogotv.js",
-   "depth": "detail",
-   "key": "gogotv"
-  },
   {
    "name": "애니24 (살아 있는지만)",
    "depth": "alive",
