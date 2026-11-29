@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.2",
+    "version": "0.1.3",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/zzapflix.js"
@@ -33,6 +33,9 @@ const DEFAULT_SITE = "https://zzap208.com";
 let SITE = DEFAULT_SITE;
 const START = "/mobile/";
 const UA = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
+// 0.1.3: 사이트 화면 요청엔 UA 를 넣지 않음 — 앱이 웹뷰와 같은 UA 를 넣어 보안 확인 통과가 이어짐. 연결 오류가 나면 그때부터 UA 를 넣음.
+let ZZ_UA_ON = false;
+function zzSiteHeaders(h) { if (!ZZ_UA_ON) delete h["User-Agent"]; return h; }
 const F_PATH = "목록 주소 (비우면 /mobile/)";
 const F_PAGE = "쪽 번호 변수 이름 (기본 page)";
 const F_CAT = "분류";
@@ -91,13 +94,14 @@ class DefaultExtension extends MProvider {
         const waits = [700, 1500, 2500, 4000, 6000];
         for (let i = 0; i < 6; i++) {
             try {
-                const h = this.getHeaders(url);
+                const h = zzSiteHeaders(this.getHeaders(url));
                 h["Referer"] = i >= 1 ? SITE + START : (referer || SITE + "/");
                 res = await this.client.get(url, h);
                 err = "";
                 codes.push(res.statusCode + "/" + String(res.body || "").length);
             } catch (e) {
                 res = null;
+                if (!ZZ_UA_ON) ZZ_UA_ON = true; // 연결 오류: 다음부터 UA 넣어 다시
                 codes.push("x");
                 err = String((e && e.message) || e).substring(0, 60);
             }
@@ -387,7 +391,7 @@ class DefaultExtension extends MProvider {
                 if (this.player) {
                     try {
                         const pu = this.abs((/<iframe[^>]+src=["']([^"']*chaktt[^"']*)/i.exec(body) || [])[1], item.url);
-                        const pr = await this.client.get(pu, { "User-Agent": UA, "Referer": item.url, "Accept": "text/html,*/*" });
+                        const pr = await this.client.get(pu, zzSiteHeaders({ "User-Agent": UA, "Referer": item.url, "Accept": "text/html,*/*" }));
                         pbody = String(pr.body || "");
                         logs.push(`플레이어화면 HTTP ${pr.statusCode} ${pbody.length}자`);
                         const hls = this.decodePlayer(pbody);
@@ -705,7 +709,7 @@ function zzNote(msg) {
 // 진짜 사이트인지: 목록 화면에 작품 주소(vodview.php)가 있으면 (보안 확인 화면 202 는 본문이 클 때만 인정)
 async function zzIsSite(client, origin) {
     try {
-        const r = await client.get(origin + START, { "User-Agent": UA, "Referer": origin + "/" });
+        const r = await client.get(origin + START, zzSiteHeaders({ "User-Agent": UA, "Referer": origin + "/" }));
         const b = String(r.body || "");
         return (Number(r.statusCode) === 200 || (Number(r.statusCode) === 202 && b.length > 3000)) && /vodview\.php/i.test(b);
     } catch (e) {
@@ -717,23 +721,27 @@ function zzAdopt(origin) {
     if (zzHost(zzGet("zzap_domain"))) zzSet("zzap_domain", origin); // 직접 넣은 주소도 새 주소로
     SITE = origin;
 }
+// ① 지금 주소가 다른 번호 주소로 넘겨 주는지(301·302) — 0.1.3: 목록이 안 열릴 때만, 10분에 한 번
+// (평소에 Dart 통신으로 두드리면 보안 확인에 걸릴 수 있음). 바꿨으면 true
+async function zzMovedCheck(client) {
+    const cur = zzHost(SITE);
+    if (Date.now() - (Number(zzGet("zzap_moved_at", "0")) || 0) < 600000) return false;
+    zzSet("zzap_moved_at", Date.now());
+    try {
+        const c = new Client({ useDartHttpClient: true, followRedirects: false, timeout: 4, connectTimeout: 3 });
+        const r = await c.get(SITE + "/", { "User-Agent": UA });
+        const code = Number(r.statusCode);
+        const loc = String(Object.entries(r.headers || {}).find(([k]) => k.toLowerCase() === "location")?.[1] || "");
+        const to = zzHost(loc);
+        if (code >= 300 && code < 400 && to && to !== cur && ZZ_HOST_RE.test(to)) {
+            if (await zzIsSite(client, "https://" + to)) { zzAdopt("https://" + to); zzNote(`넘김 → ${to} 로 바꿈`); return true; }
+            zzNote(`넘김 → ${to} (확인 안 돼 그대로)`);
+        }
+    } catch (e) { /* 넘김 확인 실패 */ }
+    return false;
+}
 async function zzFollowWork(client) {
     const cur = zzHost(SITE);
-    // ① 1시간에 한 번: 지금 주소가 다른 번호 주소로 넘겨 주면(301·302) 진짜 사이트일 때 그 주소로
-    if (Date.now() - (Number(zzGet("zzap_moved_at", "0")) || 0) >= 86400000) {
-        zzSet("zzap_moved_at", Date.now());
-        try {
-            const c = new Client({ useDartHttpClient: true, followRedirects: false, timeout: 4, connectTimeout: 3 });
-            const r = await c.get(SITE + "/", { "User-Agent": UA });
-            const code = Number(r.statusCode);
-            const loc = String(Object.entries(r.headers || {}).find(([k]) => k.toLowerCase() === "location")?.[1] || "");
-            const to = zzHost(loc);
-            if (code >= 300 && code < 400 && to && to !== cur && ZZ_HOST_RE.test(to)) {
-                if (await zzIsSite(client, "https://" + to)) { zzAdopt("https://" + to); return zzNote(`넘김 → ${to} 로 바꿈`); }
-                zzNote(`넘김 → ${to} (확인 안 돼 그대로)`);
-            }
-        } catch (e) { /* 아래 목록 확인으로 */ }
-    }
     // ② 6시간에 한 번: 저장소 주소 목록(domains.json)에 번호가 더 큰 주소가 있고 진짜 사이트면 그 주소로
     if (Date.now() - (Number(zzGet("zzap_listed_at", "0")) || 0) < 6 * 3600000) return;
     zzSet("zzap_listed_at", Date.now());
@@ -864,6 +872,20 @@ function zzStatusLines() {
     return lines;
 }
 
+// 0.1.3: 목록이 연결 실패·5xx·451 이면(보안 확인 202·403 은 아님) 주소가 넘어갔는지 한 번 보고, 바꿨으면 다시
+async function zzListRetry(ext, run) {
+    try {
+        return await run();
+    } catch (e) {
+        const m = String((e && e.message) || e);
+        if (zzGet("zzap_auto", "true") === "false" || !/사이트에 연결하지 못했어요|HTTP (5\d\d|451)/.test(m)) throw e;
+        let moved = false;
+        try { moved = await Promise.race([zzMovedCheck(ext.client), new Promise((r) => setTimeout(() => r(false), 8000))]); } catch (x) { moved = false; }
+        if (!moved) throw e;
+        return run();
+    }
+}
+
 (function () {
     const proto = DefaultExtension.prototype;
     const gp = proto.getPopular, gl = proto.getLatestUpdates, se = proto.search, gd = proto.getDetail, gv = proto.getVideoList, gf = proto.getFilterList;
@@ -871,12 +893,12 @@ function zzStatusLines() {
     proto.getPopular = async function (page) {
         zzSync();
         if (Number(page) === 1) await zzFollowAll(this);
-        return ruleList(this, ruleRead(true) || DEFAULT_POPULAR, page);
+        return zzListRetry(this, () => ruleList(this, ruleRead(true) || DEFAULT_POPULAR, page));
     };
     proto.getLatestUpdates = async function (page) {
         zzSync();
         if (Number(page) === 1) await zzFollowAll(this);
-        return ruleList(this, ruleRead(false) || DEFAULT_LATEST, page);
+        return zzListRetry(this, () => ruleList(this, ruleRead(false) || DEFAULT_LATEST, page));
     };
     proto.search = async function (query, page, filters) {
         zzSync();

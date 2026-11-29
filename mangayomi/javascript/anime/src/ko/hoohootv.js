@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.1",
+    "version": "0.2.2",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -159,7 +159,7 @@ const HH_WEBVIEW = false;
             "var b=document.querySelector('.vjs-big-play-button,.plyr__control--overlaid,.jw-icon-display,.art-state,[class*=play]');if(b)b.click();}},250);})();";
         const timeout = new Promise((r) => setTimeout(() => r(null), Math.max(6000, Math.min(24000, (self.__deadline || 0) - Date.now()))));
         try {
-            const res = await Promise.race([evaluateJavascriptViaWebview(url, { "Referer": referer, "User-Agent": UA2 }, [script], 18), timeout]);
+            const res = await Promise.race([evaluateJavascriptViaWebview(url, { "Referer": referer }, [script], 18), timeout]);
             return res ? (typeof res === "string" ? JSON.parse(res) : res) : null;
         } catch (e) { return null; }
     } });
