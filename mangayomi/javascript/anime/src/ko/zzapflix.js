@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.5",
+    "version": "0.1.6",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/zzapflix.js"
@@ -71,15 +71,7 @@ class DefaultExtension extends MProvider {
     }
 
     diag(msg) {
-        try {
-            const prefs = new SharedPreferences();
-            const old = String(zzGet("diag", "") || "").split("\n").filter((x) => x);
-            old.push(String(msg).substring(0, 160));
-            while (old.length > 8) old.shift();
-            prefs.set("diag", old.join("\n"));
-        } catch (e) {
-            // 저장 못 해도 계속
-        }
+        // 0.1.6: 진단 기록·필터 표시를 뺌 (오류 글에는 그대로 나옴)
     }
 
     shape(url) {
@@ -107,8 +99,24 @@ class DefaultExtension extends MProvider {
             }
             if (res && res.statusCode === 200) break;
             if (res && res.statusCode === 202 && String(res.body || "").length > 3000 && /<a\s/i.test(String(res.body))) break;
-            if (res && res.statusCode === 403 && i >= 1) break; // 0.1.1: 403 은 두 번만 (여러 번 보내면 앱이 인증 알림을 계속 띄움)
+            if (res && (res.statusCode === 403 || res.statusCode === 202) && i >= 1) break; // 0.1.1: 403 은 두 번만 · 0.1.6: 202(보안 확인)도 두 번만, 그다음 웹뷰
             if (i < 5) await new Promise((ok) => setTimeout(ok, waits[i]));
+        }
+        // 0.1.6: 보안 확인(202·403)이면 티비착처럼 숨은 웹뷰에서 자동 통과 → 통과 쿠키로 다시 받음 (전체 30초 안)
+        if (res && res.statusCode !== 200 && (res.statusCode === 202 || res.statusCode === 403 || /awswaf|AwsWaf/i.test(String(res.body || "")))) {
+            const start = Date.now();
+            const left = () => 30000 - (Date.now() - start);
+            for (let w = 0; w < 2 && left() > 8000; w++) {
+                const html = await zzViaWebview(url, Math.min(15000, left() - 4000));
+                if (zzRealPage(html)) return html;
+                try {
+                    const h = zzSiteHeaders(this.getHeaders(url));
+                    h["Referer"] = SITE + START;
+                    const again = await this.client.get(url, h);
+                    if (again && again.statusCode === 200) return String(again.body || "");
+                    res = again || res;
+                } catch (e) { /* 아래 오류로 */ }
+            }
         }
         if (!res) {
             const m = `사이트에 연결하지 못했어요 [${stage} · ${err} · ${this.shape(url)}]`;
@@ -296,7 +304,24 @@ class DefaultExtension extends MProvider {
         // 회차 묶음을 못 찾으면 작품 주소 자체를 1개 회차(영화·단편)로
         if (!chapters.length) chapters.push({ name: "본편", url: link, dateUpload: null });
         this.diag(`작품 읽음 [회차 ${chapters.length} · 묶음 ${Object.keys(groups).length} · ${this.shape(link)}]`);
-        return { name, imageUrl, description, author: "", artist: "", genre, status: 5, link, chapters };
+        // 0.1.6: 연재·완결 — 티비착과 같은 기준: 회차 1개(영화)는 완결, 여러 개면 최근 회차가 21일 안이면 방영 중, 지나면 종영
+        let status = 5, title = name, desc = description;
+        if (chapters.length <= 1) status = 1;
+        else {
+            const dates = chapters.map((c) => Number(c.dateUpload) || 0).filter((t) => t > 0);
+            const latest = dates.length ? Math.max(...dates) : 0;
+            let head = `총 ${chapters.length}회`;
+            if (latest) {
+                const ongoing = Date.now() - latest <= 21 * 86400000;
+                status = ongoing ? 0 : 1;
+                const k = new Date(latest + 9 * 3600000), pad = (n) => String(n).padStart(2, "0");
+                head = `${ongoing ? "방영 중" : "종영"} · 최근 방영: ${k.getUTCFullYear()}.${pad(k.getUTCMonth() + 1)}.${pad(k.getUTCDate())} (${"일월화수목금토"[k.getUTCDay()]}) · ${head}`;
+                if (ongoing) title = `${name} · ${pad(k.getUTCMonth() + 1)}.${pad(k.getUTCDate())}`;
+                else if (!/\(\d{4}\)\s*$/.test(name)) title = `${name} (${k.getUTCFullYear()})`;
+            }
+            desc = [head, description].filter((t) => t).join("\n\n");
+        }
+        return { name: title, imageUrl, description: desc, author: "", artist: "", genre, status, link, chapters };
     }
 
     /** 화면 글자에서 영상 주소 찾기 */
@@ -456,15 +481,7 @@ class DefaultExtension extends MProvider {
     }
 
     getFilterList() {
-        let diag = [];
-        try {
-            diag = String(zzGet("diag", "") || "").split("\n").filter((x) => x);
-        } catch (e) {
-            diag = [];
-        }
         return [
-            { type_name: "HeaderFilter", name: `[시험] 짭플릭스 ${mangayomiSources[0].version} · 분류·정렬은 검색어 없이 필터 적용 (아래는 최근 진단)` },
-            ...diag.map((name) => ({ type_name: "HeaderFilter", name })),
             { type_name: "SelectFilter", name: F_CAT, state: 0, values: CATS.map((x) => ({ type_name: "SelectOption", name: x[0], value: x[1] })) },
             { type_name: "SelectFilter", name: F_ORDER, state: 0, values: ORDERS.map((x) => ({ type_name: "SelectOption", name: x[0], value: x[1] })) },
             ...[1, 2, 3].map(() => ({ type_name: "HeaderFilter", name: "　" })),
@@ -715,6 +732,28 @@ async function zzIsSite(client, origin) {
         return (Number(r.statusCode) === 200 || (Number(r.statusCode) === 202 && b.length > 3000)) && /vodview\.php/i.test(b);
     } catch (e) {
         return false;
+    }
+}
+// 0.1.6: 보안 확인 화면이 아닌 진짜 화면인지 (짭플릭스 화면은 링크가 많고 AWS 확인 글자가 없음)
+function zzRealPage(h) {
+    const s = String(h || "");
+    return s.length > 3000 && /<a\s/i.test(s) && !/awswaf|AwsWafIntegration|challenge-container|captcha/i.test(s);
+}
+// 숨은 웹뷰에서 사이트 보안 확인을 끝내고 진짜 화면 글을 받아 옴(티비착 viaWebview 와 같은 방식, 앱 웹뷰 그대로)
+async function zzViaWebview(url, waitMs) {
+    if (typeof evaluateJavascriptViaWebview !== "function") return null;
+    const script = "(function(){var done=false;function ok(h){return h&&h.length>3000&&/<a\\s/i.test(h)&&!/awswaf|AwsWafIntegration|challenge-container|captcha/i.test(h);}" +
+        "function send(h){if(done)return;done=true;window.flutter_inappwebview.callHandler('setResponse',h);}" +
+        "function f(){var h=document.documentElement.outerHTML;if(ok(h)){send(h);return true;}return false;}" +
+        "if(f())return;var n=0;var t=setInterval(function(){if(done||f()){clearInterval(t);return;}n++;" +
+        "if(n%5===0&&window.fetch){fetch(location.href,{credentials:'include'}).then(function(r){return r.text();})" +
+        ".then(function(h){if(ok(h)){clearInterval(t);send(h);}}).catch(function(){});}},300);})();";
+    try {
+        const timeout = new Promise((r) => setTimeout(() => r(null), waitMs || 15000));
+        const res = await Promise.race([evaluateJavascriptViaWebview(url, {}, [script]), timeout]);
+        return res ? String(res) : null;
+    } catch (e) {
+        return null;
     }
 }
 function zzAdopt(origin) {
