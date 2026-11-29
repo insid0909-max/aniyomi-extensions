@@ -518,7 +518,7 @@
   "hasCloudflare": false,
   "sourceCodeUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-manga-extensions/gh-pages/mangayomi/yatoon.js",
   "apiUrl": "",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "isManga": true,
   "itemType": 0,
   "isFullData": false,
