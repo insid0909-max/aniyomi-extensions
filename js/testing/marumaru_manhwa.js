@@ -3,14 +3,14 @@ const mangayomiSources = [{
     "id": 1543279652,
     "name": "[시험] 마루마루 만화",
     "lang": "ko",
-    "baseUrl": "https://marumaru112.com",
+    "baseUrl": "https://marumaru113.com",
     "apiUrl": "",
     "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-manga-extensions/gh-pages/icon/eu.kanade.tachiyomi.extension.ko.newxtoon.png",
     "typeSource": "single",
     "itemType": 0,
     "isNsfw": true,
     "hasCloudflare": false,
-    "version": "0.0.2",
+    "version": "0.0.3",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "marumaru_manhwa.js"
@@ -25,6 +25,7 @@ const MOBILE_UA = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (
 
 const AUTO_HOST = /^(?:www\.)?marumaru\d+\.[a-z]{2,6}$/;
 const AUTO_NUM = /marumaru(\d+)/;
+const MARU_DOMAINS_URL = "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json";
 // 진짜 사이트 첫 화면에만 있는 글자 (로고 그림 주소)
 const MARK = "<title>마루마루"; // 2026-11-16: 예전 로고 주소가 첫 화면에서 빠져 제목으로
 const READER = "https://api.storagewebtoon.store/api/v1/reader/A2";
@@ -390,32 +391,54 @@ class DefaultExtension extends MProvider {
     }
 
     async discover(current) {
+        // 0.0.3 (2026-11-29): 사이트가 112 → 113 으로 옮긴 뒤 휴대폰에서 40초 초과 — 예전엔 번호 주소 33개를 시간 제한 없이 한꺼번에 열었음
+        // → ① 저장소 주소 목록(domains.json "marumaru") ② 지금 주소가 넘겨 주는 주소(301·302) ③ 번호 -2~+10, 주소마다 6초·전체 15초 안
         const prefs = new SharedPreferences();
         const last = Number(prefs.getString("auto_tried_at", "0")) || 0;
         if (Date.now() - last < 60 * 1000) return null;
         prefs.setString("auto_tried_at", String(Date.now()));
-
         const num = (u) => parseInt((String(u).match(AUTO_NUM) || [0, "0"])[1], 10) || 0;
-        const cur = num(current) || num(this.source.baseUrl);
-        const tld = (/\.([a-z]{2,6})$/.exec(String(current).replace(/\/+$/, "")) || [0, "com"])[1];
-        const cands = [];
-        for (let i = Math.max(1, cur - 3); i <= cur + 30; i++) {
-            const c = `https://marumaru${i}.${tld}`;
-            if (c !== current) cands.push(c);
-        }
-        const hits = await Promise.all(cands.map(async (c) => {
+        const host = (u) => String(u || "").replace(/^https?:\/\//, "").replace(/[/?#].*$/, "").toLowerCase();
+        const quick = new Client({ timeout: 6, connectTimeout: 4 });
+        const within = (p, ms) => Promise.race([p, new Promise((ok) => setTimeout(() => ok(null), ms))]);
+        const probe = async (c) => {
             try {
-                const r = await this.client.get(c + "/", { "User-Agent": MOBILE_UA });
-                return r.statusCode === 200 && String(r.body || "").includes(MARK) ? c : null;
+                const r = await within(quick.get(c + "/", { "User-Agent": MOBILE_UA }), 6500);
+                return r && Number(r.statusCode) === 200 && String(r.body || "").includes(MARK) ? c : null;
             } catch (e) {
                 return null;
             }
-        }));
-        const ok = hits.filter((x) => x);
-        ok.sort((a, b) => num(b) - num(a));
-        const found = ok[0] || null;
+        };
+        const work = async () => {
+            // ① 저장소 주소 목록
+            try {
+                const r = await within(quick.get(MARU_DOMAINS_URL, {}), 5000);
+                const b = host((((JSON.parse(String((r && r.body) || "{}")).domains || {}).marumaru) || {}).baseUrl);
+                if (b && AUTO_HOST.test(b) && "https://" + b !== current && (await probe("https://" + b))) return "https://" + b;
+            } catch (e) { /* 다음 방법 */ }
+            // ② 지금 주소가 넘겨 주는 주소
+            try {
+                const c = new Client({ useDartHttpClient: true, followRedirects: false, timeout: 5, connectTimeout: 4 });
+                const r = await within(c.get(current + "/", { "User-Agent": MOBILE_UA }), 6000);
+                const hit = r && Object.entries(r.headers || {}).find(([k]) => k.toLowerCase() === "location");
+                const to = host(hit ? hit[1] : "");
+                if (to && AUTO_HOST.test(to) && "https://" + to !== current && (await probe("https://" + to))) return "https://" + to;
+            } catch (e) { /* 번호 짐작으로 */ }
+            // ③ 번호 짐작 (동시에, 주소마다 6초)
+            const cur = num(current) || num(this.source.baseUrl);
+            const tld = (/\.([a-z]{2,6})$/.exec(String(current).replace(/\/+$/, "")) || [0, "com"])[1];
+            const cands = [];
+            for (let i = Math.max(1, cur - 2); i <= cur + 10; i++) {
+                const c = `https://marumaru${i}.${tld}`;
+                if (c !== current) cands.push(c);
+            }
+            const ok = (await Promise.all(cands.map(probe))).filter((x) => x);
+            ok.sort((a, b) => num(b) - num(a));
+            return ok[0] || null;
+        };
+        const found = await within(work(), 15000);
         if (found) prefs.setString("auto_domain", found);
-        return found;
+        return found || null;
     }
 
     getHeaders(url) {
