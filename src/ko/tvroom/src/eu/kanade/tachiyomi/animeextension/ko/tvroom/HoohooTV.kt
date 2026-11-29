@@ -172,6 +172,8 @@ class HoohooTV(private val kind: Int = KIND_ALL) : AnimeHttpSource(), Configurab
             val found = discoverDomain(baseHost) ?: throw e
             return retryOn(found)
         }
+        // Cloudflare 보안 확인(403·503 "Just a moment")은 주소가 바뀐 게 아님 → 앱이 원래 하는 보안 확인(숨은 웹뷰)에 맡김 (2026-11-29)
+        if (isCfChallenge(res)) return res
         // 옛 주소가 주소 안내 사이트(hoohootv1.com 등)로 넘겨 버려도 끊긴 것으로 봄
         val dead = !SUBDOMAIN_REGEX.matches(res.request.url.host) || res.code == 403 || res.code == 451 || res.code >= 500 ||
             notSiteList(req, res)
@@ -193,6 +195,14 @@ class HoohooTV(private val kind: Int = KIND_ALL) : AnimeHttpSource(), Configurab
             if (isListPath(req)) checkWebViewLater(baseHost)
         }
         return res
+    }
+
+    private fun isCfChallenge(res: Response): Boolean {
+        if (res.code != 403 && res.code != 503) return false
+        if (res.header("cf-mitigated").equals("challenge", true)) return true
+        if (res.header("Server")?.contains("cloudflare", true) != true) return false
+        val body = runCatching { res.peekBody(200_000).string() }.getOrNull() ?: return false
+        return CF_CHALLENGE.containsMatchIn(body)
     }
 
     private fun isListPath(req: Request): Boolean {
@@ -1014,6 +1024,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : AnimeHttpSource(), Configurab
         private const val DEFAULT_BASE_URL = "https://ah.hoohootv464.xyz"
         private const val RATE_GAP_MS = 350L
         private const val POSTER_RETRY_MS = 800L
+        private val CF_CHALLENGE = Regex("""<title>\s*Just a moment|id=["']cf-chl|challenge-platform|cf_chl_opt""", RegexOption.IGNORE_CASE)
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/124.0.0.0 Mobile Safari/537.36"
