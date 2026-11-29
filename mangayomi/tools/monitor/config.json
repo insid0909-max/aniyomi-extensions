@@ -38,24 +38,7 @@
    "regex": "tvwiki\\d+\\.net"
   }
  ],
- "sites": [
-  {
-   "name": "야툰",
-   "currentFrom": {
-    "file": "mangayomi/javascript/manga/src/ko/yatoon.js",
-    "regex": "DEFAULT_BASE_URL = \"(https://yatoon\\d+\\.asia)\""
-   },
-   "pattern": "^https://yatoon(\\d+)\\.asia$",
-   "format": "https://yatoon{n}.asia",
-   "probe": "/",
-   "marker": "webtoon-card",
-   "range": [
-    -2,
-    10
-   ],
-   "key": "yatoon"
-  }
- ],
+ "sites": [],
  "replaceIn": [
   "mangayomi/anime_index.json",
   "domains.json"
@@ -82,12 +65,6 @@
    "depth": "list",
    "allowEmpty": true,
    "key": "livesports2"
-  },
-  {
-   "name": "야툰 (망가요미)",
-   "file": "mangayomi/javascript/manga/src/ko/yatoon.js",
-   "depth": "pages",
-   "key": "yatoon"
   }
  ]
 }
