@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.4",
+    "version": "0.1.5",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/zzapflix.js"
@@ -467,8 +467,6 @@ class DefaultExtension extends MProvider {
             ...diag.map((name) => ({ type_name: "HeaderFilter", name })),
             { type_name: "SelectFilter", name: F_CAT, state: 0, values: CATS.map((x) => ({ type_name: "SelectOption", name: x[0], value: x[1] })) },
             { type_name: "SelectFilter", name: F_ORDER, state: 0, values: ORDERS.map((x) => ({ type_name: "SelectOption", name: x[0], value: x[1] })) },
-            { type_name: "TextFilter", name: F_PATH, state: "" },
-            { type_name: "TextFilter", name: F_PAGE, state: "page" },
             ...[1, 2, 3].map(() => ({ type_name: "HeaderFilter", name: "　" })),
         ];
     }
@@ -871,7 +869,7 @@ function zzStatusLines() {
     try { last = ((JSON.parse(zzGet("notes_json", "{}")).items || {}).zzapflix || []).filter((n) => n && n.t)[0]; } catch (e) { last = null; }
     const tail = last ? ` · ${String(last.d || "").substring(5).replace("-", ".")} ${String(last.t).replace(/^망가요미:\s*/, "")}` : "";
     lines.push(hd(latest && zzVerCmp(latest, mine) > 0 ? `📝 ⚠️ OLD ${mine} → 새 버전 ${latest} 있음, 확장 화면에서 업데이트` : `📝 ${latest ? "🆕 NEW " : ""}${mine}${tail}`));
-    lines.push(hd("분류·정렬은 검색어 없이 필터 적용 · 검색창에 새 주소를 붙여 넣으면 그 주소로 바꿈"));
+    lines.push(hd("검색어가 있으면 필터 무시 · 검색창에 새 주소를 붙여 넣으면 그 주소로 바꿈"));
     return lines;
 }
 
