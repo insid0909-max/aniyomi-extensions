@@ -17,11 +17,7 @@ import okhttp3.Response
 class TVroomFactory : AnimeSourceFactory {
     override fun createSources(): List<AnimeSource> {
         val list = mutableListOf<AnimeSource>()
-        try {
-            list.add(GogoTV()) // 고고티비
-        } catch (e: Throwable) {
-            list.add(ErrorSource("고고티비 오류", e))
-        }
+        // 고고티비: 2026-11-29 사용자 요청으로 보관함 (GogoTV.kt 파일은 남김)
         try {
             list.add(TVchak()) // 티비착
         } catch (e: Throwable) {
