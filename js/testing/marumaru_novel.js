@@ -10,7 +10,7 @@ const mangayomiSources = [{
     "itemType": 2,
     "isNsfw": true,
     "hasCloudflare": false,
-    "version": "0.0.5",
+    "version": "0.0.6",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "marumaru_novel.js"
@@ -1321,8 +1321,10 @@ function missingNote(chapters) {
             await race(new Client().post(DIAG_URL + "/d", { "Content-Type": "application/json" }, { k: DIAG_KEY, v: S.version, a: "mg", s: stage, m }), 1500);
         } catch (_) {}
     }
-    async function tasks(self, listP) {
+    async function tasks(self, listP, t0) {
         try {
+            // 망가요미는 목록을 40초까지만 기다림 → 목록이 이미 20초 넘게 걸렸으면 받아 오기는 다음 기회로(맡긴 일은 서버에 그대로 남음)
+            if (Date.now() - t0 > 20000) return;
             const r = await race(listP, 1500);
             if (r === TO || Number(r.statusCode) !== 200) return;
             const list = (JSON.parse(r.body).tasks || []).slice(0, 1), b = host(await base(self));
@@ -1350,18 +1352,18 @@ function missingNote(chapters) {
         const f = P[name];
         if (typeof f !== "function") continue;
         P[name] = async function (...a) {
-            let listP = null;
+            let listP = null; const t0 = Date.now();
             if (name === "getPopular" && Number(a[0]) === 1 && Date.now() - Number(gs("t_at", "0")) > 600000) {
                 ss("t_at", Date.now());
                 try { listP = new Client().get(DIAG_URL + "/t?k=" + DIAG_KEY, {}); } catch (_) {}
             }
             try {
                 const r = await f.apply(this, a);
-                if (listP) await tasks(this, listP);
+                if (listP) await tasks(this, listP, t0);
                 return r;
             } catch (e) {
                 await send(this, stage, e);
-                if (listP) await tasks(this, listP);
+                if (listP) await tasks(this, listP, t0);
                 throw e;
             }
         };
