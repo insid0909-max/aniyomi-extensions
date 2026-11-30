@@ -5,8 +5,16 @@
  "domainChanges": [
   {
    "name": "후후티비",
-   "from": "https://jd.hoohootv483.xyz",
-   "to": "https://je.hoohootv483.xyz",
+   "from": "https://je.hoohootv483.xyz",
+   "to": "https://jy.hoohootv483.xyz",
+   "files": [
+    "domains.json"
+   ]
+  },
+  {
+   "name": "코티비씨",
+   "from": "https://k09.kotbc2.com",
+   "to": "https://k10.kotbc2.com",
    "files": [
     "domains.json"
    ]
