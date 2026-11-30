@@ -42,6 +42,7 @@
 - 분류별 소스(영화/드라마 등)는 `generateId(기본이름…)`로 설정 공유, 설정 화면은 기본 소스에만
 - CI androidx stub 제약: `Preference(ctx)`/`isSelectable` 사용 금지 → EditText/Switch/ListPreference만
 - 수정한 모듈의 extVersionCode 올리기, ktlint 통과
+- **올리기 전에 직접 컴파일·줄 검사**(2026-11-30, 사용자 "방법을 찾기 위한 생각을 안 한다는 게 문제" — SDK 없다고 master 빌드에 맡겼다가 지적): 작업 환경에 안드로이드 SDK 가 없으면 dl.google.com 의 commandlinetools-linux 를 스크래치에 받아 `sdkmanager "platforms;android-32" "build-tools;33.0.2"` 설치 → local.properties 에 sdk.dir → `./gradlew :src:ko:모듈:compileDebugKotlin :src:ko:모듈:lintKotlinMain`. PR 검사(Build individual modules)는 googledrive·jellyfin·livesports 줄 검사에서 먼저 멈춰 수정 모듈까지 안 갈 수 있음.
 
 ### Mangayomi (JS, mangayomi/javascript/anime/src/ko + anime_index.json)
 - 위와 같은 기능 동일 적용(도메인 자동 찾기, 날짜/연도 표시, 화질 라벨·정렬, 대체 서버)
