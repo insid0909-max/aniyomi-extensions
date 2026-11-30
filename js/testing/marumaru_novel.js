@@ -10,7 +10,7 @@ const mangayomiSources = [{
     "itemType": 2,
     "isNsfw": true,
     "hasCloudflare": false,
-    "version": "0.0.4",
+    "version": "0.0.5",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "marumaru_novel.js"
@@ -1331,7 +1331,8 @@ function missingNote(chapters) {
                 if (!h || !(h === b || fam(h) === fam(b))) continue;
                 const t0 = Date.now(); let out;
                 try {
-                    const hd = { ...(typeof self.getHeaders === "function" ? self.getHeaders(t.url) || {} : {}), ...(t.h || {}) };
+                    let base0 = {}; try { if (typeof self.getHeaders === "function") base0 = self.getHeaders(t.url) || {}; } catch (_) { base0 = {}; }
+                    const hd = { ...base0, ...(t.h || {}) };
                     const x = await race(cl(self).get(t.url, hd), 6000);
                     if (x === TO) out = { e: "6초 시간 초과" };
                     else {
@@ -1340,7 +1341,7 @@ function missingNote(chapters) {
                         out = { s: Number(x.statusCode), u: String(x.request?.url || t.url), h: keep, b: String(x.body || "").slice(0, 800000) };
                     }
                 } catch (e) { out = { e: String(e && e.message || e).slice(0, 300) }; }
-                out.ms = Date.now() - t0;
+                out.ms = Date.now() - t0; out.a = "mg";
                 await race(new Client().post(DIAG_URL + "/r/" + t.id + "?k=" + DIAG_KEY, { "Content-Type": "application/json" }, out), 4000);
             }
         } catch (_) {}
