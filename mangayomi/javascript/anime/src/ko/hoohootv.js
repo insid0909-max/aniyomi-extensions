@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.7",
+    "version": "0.2.8",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -72,7 +72,7 @@ getHeaders(u){const o=origin(u)||this.getBaseUrl();return {"User-Agent":HH_UA,Re
 async request(u,r){const h={Referer:r||this.getBaseUrl()+"/"};try{return await this.client.get(u,h)}catch(_){return this.client.get(u,{...h,"User-Agent":HH_UA})}}
 async adopt(u){if(!site(u))return false;const r=await this.request(u+"/home",u+"/");if(Number(r.statusCode)!==200||!String(r.body).includes("/detail/"))return false;this._site=u;this.save("auto_domain",u);this._cache?.clear();return true}
 async discover(){if(this.pref("auto","true")==="false"||Date.now()-Number(this.pref("discover_at","0"))<60000)return false;this.save("discover_at",Date.now());const c=[];try{const r=await this.client.get("https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json",{}),u=String(JSON.parse(String(r.body||"{}")).domains?.hoohootv?.baseUrl||"").replace(/\/+$/,"");if(site(u))c.push(u)}catch(_){}try{const r=await this.request("https://telegra.ph/%ED%9B%84%ED%9B%84%ED%8B%B0%EB%B9%84-%EC%B5%9C%EC%8B%A0-%EC%A3%BC%EC%86%8C-09-03");for(const u of String(r.body||"").match(/https:\/\/[a-z]{2}\.hoohootv\d+\.xyz/gi)||[])c.push(u.toLowerCase())}catch(_){}for(const u of [...new Set(c)].slice(0,4))if(u!==this.getBaseUrl()&&await this.adopt(u)){if(this.pref("domain").trim())this.save("domain",u);return true}return false}
-async html(p,page=1){let r;const U=this.getBaseUrl()+String(p).replace(/[^\x00-\x7f]+/g,encodeURIComponent);try{r=await this.request(U)}catch(_){if(await this.discover())return this.html(p,page);throw Error("후후티비 연결 실패. 현재 주소를 확인해 주세요. ["+String((_&&_.message)||_).replace(/\s+/g," ").substring(0,90)+"]")}let s=Number(r.statusCode),b=String(r.body||"");if(s===451)throw Error("HTTP 451: 접근이 제한되었습니다.");if(secIs(s,b)){const w=await secPass(U,15000);if(w)return w;try{const r2=await this.request(U);s=Number(r2.statusCode);b=String(r2.body||"")}catch(_){}if(secIs(s,b))throw Error(secKind(s,b)+"을 자동으로 마치지 못했어요. 오른쪽 위 지구본(웹뷰)으로 한 번 열었다 닫은 뒤 다시 불러오세요. [목록·작품 · HTTP "+s+" · "+U.replace(/^https?:\/\//,"").split("?")[0].substring(0,50)+"]")}if(s===404&&page>1)return "";if(s>=500&&await this.discover())return this.html(p,page);if(s!==200)throw Error("후후티비 HTTP "+s);return b}
+async html(p,page=1){let r;const U=this.getBaseUrl()+String(p).replace(/[^\x00-\x7f]+/g,encodeURIComponent);try{r=await this.request(U)}catch(_){const em=String((_&&_.message)||_);if(/redirect/i.test(em)){const g=await this.gatePage(U);if(g.html)return g.html;throw Error("후후티비 작품 화면을 받지 못했어요(사이트가 다른 주소로 계속 넘김). 웹뷰로 이 작품을 한 번 연 뒤 다시 불러오세요. [넘김 "+g.hops.join(" → ").substring(0,110)+"]")}if(await this.discover())return this.html(p,page);throw Error("후후티비 연결 실패. 현재 주소를 확인해 주세요. ["+em.replace(/\s+/g," ").substring(0,90)+"]")}let s=Number(r.statusCode),b=String(r.body||"");if(s===451)throw Error("HTTP 451: 접근이 제한되었습니다.");if(secIs(s,b)){const w=await secPass(U,15000);if(w)return w;try{const r2=await this.request(U);s=Number(r2.statusCode);b=String(r2.body||"")}catch(_){}if(secIs(s,b))throw Error(secKind(s,b)+"을 자동으로 마치지 못했어요. 오른쪽 위 지구본(웹뷰)으로 한 번 열었다 닫은 뒤 다시 불러오세요. [목록·작품 · HTTP "+s+" · "+U.replace(/^https?:\/\//,"").split("?")[0].substring(0,50)+"]")}if(s===404&&page>1)return "";if(s>=500&&await this.discover())return this.html(p,page);if(s!==200)throw Error("후후티비 HTTP "+s);return b}
 cards(h){const out=[],seen=new Set(),hit=this.cards0(h,out,seen);if(out.length)return out;for(const a of new Document(h).select("a[href*='/detail/']")){const i=first(a,"img");if(!i)continue;let link;try{link=detail(attr(a,"href"))}catch(_){continue}const name=attr(i,"alt")||attr(a,"title");if(!name||seen.has(link))continue;seen.add(link);out.push({name,link,imageUrl:absolute(this.getBaseUrl()+"/",attr(i,"data-src")||attr(i,"src"))})}return out}
 cards0(h,out,seen){for(const box of new Document(h).select("li")){const a=first(box,"a.thumb[href*='/detail/']")||first(box,"a[href*='/detail/']"),i=first(a,"img");if(!a||!i)continue;let link;try{link=detail(attr(a,"href"))}catch(_){continue}const name=text(first(box,".subject a"))||attr(i,"alt")||attr(a,"title");if(!name||seen.has(link))continue;seen.add(link);out.push({name,link,imageUrl:absolute(this.getBaseUrl()+"/",attr(i,"data-src")||attr(i,"src"))})}return out}
 async listing(p,n){if(!Number.isSafeInteger(n)||n<1)throw Error("목록 페이지 오류");const c=this._cache||(this._cache=new Map()),k=p+"|"+n,h=c.get(k);if(h&&Date.now()-h.t<300000)return h.v;const b=await this.html(p+(p.includes("?")?"&":"?")+"page="+n,n),list=this.cards(b),v={list,hasNextPage:list.length>0&&[...b.matchAll(/[?&](?:amp;)?page=(\d+)/g)].some(m=>+m[1]>n)};if(list.length){c.set(k,{t:Date.now(),v});if(c.size>20)c.delete(c.keys().next().value)}return v}
@@ -867,3 +867,64 @@ const HH_GUIDE_URL = "https://telegra.ph/%ED%9B%84%ED%9B%84%ED%8B%B0%EB%B9%84-%E
         return (sp.apply(this, arguments) || []).map((p) => p && p.key === "hh_quality" ? { key: p.key, listPreference: { ...p.listPreference, summary: "영상이 여러 화질을 제공할 때 이 화질을 먼저 재생합니다. 없으면 원래 순서." } } : p);
     };
 })();
+
+// ── 넘김 반복(Redirect loop) 대응 (0.2.8, 2026-11-30): 작품 화면이 다른 주소(midlinehub.com 등)로 넘겼다가 쿠키를 주고 되돌려 보냄 →
+// 망가요미 기본 통신은 넘김 중 받은 쿠키를 기억하지 못해 같은 곳을 맴돌다 멈춤. ① 넘김을 한 단계씩 따라가며 쿠키를 기억해 붙임(브라우저와 같은 방식)
+// ② 그래도 안 되면 숨은 웹뷰로 그 화면을 열어 후후티비 화면 글을 받음. 실패하면 거쳐 간 곳(주소·코드)을 오류에.
+const HH_REAL = /episodes-data|\/detail\/|HOOHOO/i;
+function hhAbs(base, loc) {
+    loc = String(loc || "").trim();
+    if (/^https?:\/\//i.test(loc)) return loc;
+    const o = (/^https?:\/\/[^/]+/i.exec(base) || [""])[0];
+    if (loc.startsWith("//")) return "https:" + loc;
+    if (loc.startsWith("/")) return o + loc;
+    return base.replace(/[?#].*$/, "").replace(/[^/]*$/, "") + loc;
+}
+DefaultExtension.prototype.gatePage = async function (U) {
+    const c = this._gc || (this._gc = new Client({ useDartHttpClient: true, followRedirects: false, timeout: 8, connectTimeout: 5 }));
+    const jar = this._jar || (this._jar = {});
+    const hops = [], seen = {};
+    let u = U, ref = this.getBaseUrl() + "/";
+    for (let i = 0; i < 12; i++) {
+        const host = ((/^https?:\/\/([^/?#]+)/i.exec(u) || [])[1] || "").toLowerCase();
+        const h = { Referer: ref };
+        if (jar[host]) h.Cookie = Object.keys(jar[host]).map((k) => k + "=" + jar[host][k]).join("; ");
+        let r;
+        try { r = await c.get(u, h); } catch (e) { hops.push(host + " 연결 실패"); break; }
+        const code = Number(r.statusCode), hd = r.headers || {};
+        let got = 0;
+        for (const k of Object.keys(hd)) {
+            if (k.toLowerCase() !== "set-cookie") continue;
+            for (const one of String(hd[k]).split(/,(?=\s*[A-Za-z0-9_.!$%&'*+^`|~-]+=)/)) {
+                const m = /^\s*([^=;\s]+)=([^;]*)/.exec(one);
+                if (m) { (jar[host] = jar[host] || {})[m[1]] = m[2]; got++; }
+            }
+        }
+        hops.push(host + " " + code + (got ? " 쿠키" + got : ""));
+        if (code >= 300 && code < 400) {
+            const lk = Object.keys(hd).find((k) => k.toLowerCase() === "location");
+            if (!lk) break;
+            const nx = hhAbs(u, hd[lk]), key = nx + "|" + JSON.stringify(jar);
+            if (seen[key]) { hops.push("같은 곳 반복"); break; }
+            seen[key] = 1; ref = u; u = nx;
+            continue;
+        }
+        const b = String(r.body || "");
+        if (code === 200 && /hoohootv\d+\./i.test(host) && HH_REAL.test(b)) return { html: b, hops };
+        break;
+    }
+    // ② 숨은 웹뷰 (진짜 후후티비 화면이 될 때까지 최대 15초)
+    if (typeof evaluateJavascriptViaWebview === "function") {
+        const script = "(function(){var done=false;function send(h){if(done)return;done=true;window.flutter_inappwebview.callHandler('setResponse',h);}" +
+            "function ok(){var h=document.documentElement.outerHTML;if(/hoohootv\\d+\\./i.test(location.host)&&h.length>3000&&/episodes-data|\\/detail\\/|HOOHOO/i.test(h)){send(h);return true;}return false;}" +
+            "if(ok())return;var t=setInterval(function(){if(done||ok())clearInterval(t);},300);})();";
+        try {
+            const timeout = new Promise((ok) => setTimeout(() => ok(null), 15000));
+            const w = await Promise.race([evaluateJavascriptViaWebview(U, { Referer: this.getBaseUrl() + "/" }, [script], 15), timeout]);
+            const h = w == null ? "" : String(w);
+            if (h.length > 3000 && HH_REAL.test(h)) { hops.push("웹뷰 성공"); return { html: h, hops }; }
+            hops.push(w == null ? "웹뷰 시간 초과" : "웹뷰 화면 아님");
+        } catch (e) { hops.push("웹뷰 오류"); }
+    } else hops.push("웹뷰 없음");
+    return { html: "", hops };
+};
