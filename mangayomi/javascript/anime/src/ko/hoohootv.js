@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.16",
+    "version": "0.2.17",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -919,7 +919,9 @@ DefaultExtension.prototype.gatePage = async function (U, quick) {
                 continue;
             }
             const b = String(r.body || "");
-            if (code === 200 && /hoohootv\d+\./i.test(host) && HH_REAL.test(b)) return b;
+            // 0.2.17: 작품 화면을 요청했으면 회차 자료(episodes-data)가 있는 화면만 — 사이트가 첫 화면으로 넘기면 "/detail/" 링크만 보고 작품 화면으로 착각했음
+            const wantDetail = /\/detail\//.test(U) && !/[?&]episode=/.test(U);
+            if (code === 200 && /hoohootv\d+\./i.test(host) && HH_REAL.test(b) && (!wantDetail || /episodes-data/i.test(b))) return b;
             return "";
         }
         return "";
@@ -1010,7 +1012,7 @@ const AUTH_SLOW = "응답이 6초 넘게 없어요 — 사이트가 인증(보�
         const key = this.getBaseUrl() + path + "|" + (page || 1), ttl = /\/detail\//.test(path) ? 180000 : 300000, hit = PAGES.get(key);
         if (hit && Date.now() - hit.at < ttl) return hit.body;
         const body = await html.apply(this, arguments);
-        if (typeof body === "string" && body.length > 2000) {
+        if (typeof body === "string" && body.length > 2000 && (!/\/detail\//.test(path) || /episodes-data/i.test(body))) {
             PAGES.set(key, { at: Date.now(), body });
             if (PAGES.size > 40) PAGES.delete(PAGES.keys().next().value);
         }
