@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.11",
+    "version": "0.1.12",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/zzapflix.js"
@@ -35,6 +35,7 @@ const START = "/mobile/";
 const UA = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36";
 // 0.1.3: 사이트 화면 요청엔 UA 를 넣지 않음 — 앱이 웹뷰와 같은 UA 를 넣어 보안 확인 통과가 이어짐. 연결 오류가 나면 그때부터 UA 를 넣음.
 let ZZ_UA_ON = false;
+let ZZ_UA_FAILS = 0;
 function zzSiteHeaders(h) { if (!ZZ_UA_ON) delete h["User-Agent"]; return h; }
 const F_PATH = "목록 주소 (비우면 /mobile/)";
 const F_PAGE = "쪽 번호 변수 이름 (기본 page)";
@@ -100,7 +101,7 @@ class DefaultExtension extends MProvider {
             } catch (e) {
                 if (/6초 넘게/.test(String((e && e.message) || e))) throw e;
                 res = null;
-                if (!ZZ_UA_ON) ZZ_UA_ON = true; // 연결 오류: 다음부터 UA 넣어 다시
+                if (++ZZ_UA_FAILS >= 2) ZZ_UA_ON = true; // 0.1.12: 연결 오류가 연속 두 번일 때만 다음부터 UA 넣음(한 번으로 켜면 웹뷰 인증과 브라우저 표시가 어긋나 인증이 일찍 끊김)
                 codes.push("x");
                 err = String((e && e.message) || e).substring(0, 60);
             }
@@ -108,7 +109,7 @@ class DefaultExtension extends MProvider {
                 zzSet("zzap_block_until", Date.now() + 120000);
                 throw new Error(`짭플릭스 사이트 방화벽이 이 휴대폰 인터넷을 잠시 막았어요(요청이 많을 때 생김, 웹뷰도 403). 2분쯤 뒤 다시 열어 주세요 — 급하면 와이파이↔데이터를 바꿔 보세요. [${stage} · HTTP 403 Request blocked · ${this.shape(url)}]`);
             }
-            if (res && res.statusCode === 200) break;
+            if (res && res.statusCode === 200) { ZZ_UA_FAILS = 0; break; }
             if (res && res.statusCode === 202 && String(res.body || "").length > 3000 && /<a\s/i.test(String(res.body))) break;
             if (res && (res.statusCode === 403 || res.statusCode === 202) && i >= 1) break; // 0.1.1: 403 은 두 번만 · 0.1.6: 202(보안 확인)도 두 번만, 그다음 웹뷰
             if (i < 5) await new Promise((ok) => setTimeout(ok, waits[i]));
@@ -1172,3 +1173,54 @@ const AUTH_SLOW = "응답이 6초 넘게 없어요 — 사이트가 인증(보�
         };
     }
 })("zzap_");
+// ── AWS 인증 미리 연장 (2026-11-30 사용자 "우회가 아니라 인증 유효 시간을 늘린다" → "1 2 진행"): AWS 인증 표시(토큰)는 짧게 끝나고,
+// 브라우저에서는 사이트 화면 속 사이트 자체 장치(AwsWafIntegration.getToken)가 저절로 다시 받아 연장함 — 앱 통신은 스크립트를 못 돌려 연장이 안 됨.
+// → 🛡 줄에서 잰 "보통 유지 시간"의 80% 가 지났을 때 목록 첫 쪽을 열면 숨은 웹뷰로 첫 화면을 잠깐(최대 6초) 열어 그 장치를 실행(체크칸·우회 없음, 사람이 보고 있을 때와 같음).
+// 효과가 없으면(장치 없음·실패 두 번) 하루 쉼. 결과는 🛡 줄 끝에 "미리 연장 N번".
+(function (get, set, home) {
+    const ext = DefaultExtension.prototype;
+    const med = () => { let a = []; try { a = JSON.parse(get("kept", "[]")).filter((x) => x > 0).sort((x, y) => x - y); } catch (e) { a = []; } return a.length ? a[Math.floor(a.length / 2)] : 0; };
+    const script = "(function(){var done=false;function send(x){if(done)return;done=true;window.flutter_inappwebview.callHandler('setResponse',x);}" +
+        "function go(){try{if(window.AwsWafIntegration&&typeof AwsWafIntegration.getToken==='function'){AwsWafIntegration.getToken().then(function(t){send('ok:'+(t?String(t).length:0));},function(){send('fail');});return true;}}catch(e){}return false;}" +
+        "if(go())return;var n=0;var t=setInterval(function(){n++;if(go()){clearInterval(t);return;}if(n>16){clearInterval(t);send('none');}},300);})();";
+    const refresh = async function (self) {
+        if (typeof evaluateJavascriptViaWebview !== "function" || get("wait", "") === "1") return;
+        const m = med(), pass = Number(get("pass_at", "0")) || 0, now = Date.now();
+        if (!m || !pass || now - pass < m * 60000 * 0.8) return;
+        if (now - (Number(get("pre_at", "0")) || 0) < Math.max(60000, m * 30000)) return;
+        if (now < (Number(get("pre_off_until", "0")) || 0)) return;
+        set("pre_at", String(now));
+        let r = null;
+        try { r = await Promise.race([evaluateJavascriptViaWebview(home(self), {}, [script], 6), new Promise((ok) => setTimeout(() => ok(null), 6500))]); } catch (e) { r = null; }
+        const res = String(r || "");
+        if (/^ok:[1-9]/.test(res)) {
+            set("pass_at", String(Date.now()));
+            set("pre_ok", String((Number(get("pre_ok", "0")) || 0) + 1));
+            set("pre_fail", "0");
+        } else {
+            const f = (Number(get("pre_fail", "0")) || 0) + 1;
+            set("pre_fail", String(f));
+            if (f >= 2 || res === "none") { set("pre_off_until", String(Date.now() + 86400000)); set("pre_fail", "0"); }
+        }
+        set("pre_last", res === "none" ? "사이트에 연장 장치 없음" : /^ok:/.test(res) ? "성공" : "실패");
+    };
+    for (const name of ["getPopular", "getLatestUpdates"]) {
+        const fn = ext[name];
+        if (typeof fn !== "function") continue;
+        ext[name] = async function (page) {
+            if (Number(page) === 1) { try { await refresh(this); } catch (e) { /* 연장 못 해도 목록은 그대로 */ } }
+            return fn.apply(this, arguments);
+        };
+    }
+    const filters = ext.getFilterList;
+    ext.getFilterList = function () {
+        const list = filters.call(this);
+        const ok = Number(get("pre_ok", "0")) || 0, last = get("pre_last", "");
+        if (!ok && !last) return list;
+        return list.map((f) => f && f.type_name === "HeaderFilter" && /^🛡 마지막 인증/.test(String(f.name || "")) ? Object.assign({}, f, { name: f.name + " · 미리 연장 " + ok + "번" + (last && last !== "성공" ? " (마지막: " + last + ")" : "") }) : f);
+    };
+})(
+    (k, d) => zzGet("zzap_auth_" + k, d),
+    (k, v) => zzSet("zzap_auth_" + k, v),
+    () => SITE + START
+);

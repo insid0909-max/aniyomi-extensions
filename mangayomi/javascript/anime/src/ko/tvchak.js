@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": true,
-    "version": "0.1.61",
+    "version": "0.1.62",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/tvchak.js"
@@ -1180,6 +1180,8 @@ class DefaultExtension extends MProvider {
 // 망가요미 변형 앱(Mangayomi Glitch 등)은 User-Agent 를 넣어 주지 않아, 빼고 보내면 사이트가 연결을 끊거나 403 을 줌
 // → 그런 응답이면 User-Agent 를 넣어 다시 보내고, 그 뒤로는 처음부터 넣음 (원래 망가요미는 첫 요청이 성공해 그대로)
 let APP_NO_UA = false;
+// 2026-11-30: 연결 오류 한 번에 고정 User-Agent 를 계속 켜면 웹뷰 인증(브라우저 표시에 묶임)과 어긋나 인증이 일찍 끊김 → 연속 두 번일 때만 켬
+let APP_UA_HITS = 0;
 let APP_ALT = null;
 // 주소를 못 찾는 오류(host lookup 실패)는 바로 할 일이 보이는 쉬운 말로 (2026-11-03)
 function dnsFriendly(e, url) {
@@ -1231,7 +1233,7 @@ function appClient(raw) {
             res = null;
             try {
                 const again = await call(raw, url, withUa(headers));
-                APP_NO_UA = true;
+                if (++APP_UA_HITS >= 2) APP_NO_UA = true;
                 return again;
             } catch (e2) {
                 const c = alt();
@@ -1247,11 +1249,12 @@ function appClient(raw) {
             try {
                 const again = await call(raw, url, withUa(headers));
                 if (again && again.statusCode && again.statusCode < 400) {
-                    APP_NO_UA = true;
+                    if (++APP_UA_HITS >= 2) APP_NO_UA = true;
                     return again;
                 }
             } catch (e) {}
         }
+        if (res && res.statusCode < 400) APP_UA_HITS = 0;
         return res;
     };
     return {
@@ -1672,3 +1675,54 @@ const AUTH_SLOW_UNUSED = "응답이 6초 넘게 없어요 — 사이트가 인�
         };
     }
 })("tvchak_");
+// ── AWS 인증 미리 연장 (2026-11-30 사용자 "우회가 아니라 인증 유효 시간을 늘린다" → "1 2 진행"): AWS 인증 표시(토큰)는 짧게 끝나고,
+// 브라우저에서는 사이트 화면 속 사이트 자체 장치(AwsWafIntegration.getToken)가 저절로 다시 받아 연장함 — 앱 통신은 스크립트를 못 돌려 연장이 안 됨.
+// → 🛡 줄에서 잰 "보통 유지 시간"의 80% 가 지났을 때 목록 첫 쪽을 열면 숨은 웹뷰로 첫 화면을 잠깐(최대 6초) 열어 그 장치를 실행(체크칸·우회 없음, 사람이 보고 있을 때와 같음).
+// 효과가 없으면(장치 없음·실패 두 번) 하루 쉼. 결과는 🛡 줄 끝에 "미리 연장 N번".
+(function (get, set, home) {
+    const ext = DefaultExtension.prototype;
+    const med = () => { let a = []; try { a = JSON.parse(get("kept", "[]")).filter((x) => x > 0).sort((x, y) => x - y); } catch (e) { a = []; } return a.length ? a[Math.floor(a.length / 2)] : 0; };
+    const script = "(function(){var done=false;function send(x){if(done)return;done=true;window.flutter_inappwebview.callHandler('setResponse',x);}" +
+        "function go(){try{if(window.AwsWafIntegration&&typeof AwsWafIntegration.getToken==='function'){AwsWafIntegration.getToken().then(function(t){send('ok:'+(t?String(t).length:0));},function(){send('fail');});return true;}}catch(e){}return false;}" +
+        "if(go())return;var n=0;var t=setInterval(function(){n++;if(go()){clearInterval(t);return;}if(n>16){clearInterval(t);send('none');}},300);})();";
+    const refresh = async function (self) {
+        if (typeof evaluateJavascriptViaWebview !== "function" || get("wait", "") === "1") return;
+        const m = med(), pass = Number(get("pass_at", "0")) || 0, now = Date.now();
+        if (!m || !pass || now - pass < m * 60000 * 0.8) return;
+        if (now - (Number(get("pre_at", "0")) || 0) < Math.max(60000, m * 30000)) return;
+        if (now < (Number(get("pre_off_until", "0")) || 0)) return;
+        set("pre_at", String(now));
+        let r = null;
+        try { r = await Promise.race([evaluateJavascriptViaWebview(home(self), {}, [script], 6), new Promise((ok) => setTimeout(() => ok(null), 6500))]); } catch (e) { r = null; }
+        const res = String(r || "");
+        if (/^ok:[1-9]/.test(res)) {
+            set("pass_at", String(Date.now()));
+            set("pre_ok", String((Number(get("pre_ok", "0")) || 0) + 1));
+            set("pre_fail", "0");
+        } else {
+            const f = (Number(get("pre_fail", "0")) || 0) + 1;
+            set("pre_fail", String(f));
+            if (f >= 2 || res === "none") { set("pre_off_until", String(Date.now() + 86400000)); set("pre_fail", "0"); }
+        }
+        set("pre_last", res === "none" ? "사이트에 연장 장치 없음" : /^ok:/.test(res) ? "성공" : "실패");
+    };
+    for (const name of ["getPopular", "getLatestUpdates"]) {
+        const fn = ext[name];
+        if (typeof fn !== "function") continue;
+        ext[name] = async function (page) {
+            if (Number(page) === 1) { try { await refresh(this); } catch (e) { /* 연장 못 해도 목록은 그대로 */ } }
+            return fn.apply(this, arguments);
+        };
+    }
+    const filters = ext.getFilterList;
+    ext.getFilterList = function () {
+        const list = filters.call(this);
+        const ok = Number(get("pre_ok", "0")) || 0, last = get("pre_last", "");
+        if (!ok && !last) return list;
+        return list.map((f) => f && f.type_name === "HeaderFilter" && /^🛡 마지막 인증/.test(String(f.name || "")) ? Object.assign({}, f, { name: f.name + " · 미리 연장 " + ok + "번" + (last && last !== "성공" ? " (마지막: " + last + ")" : "") }) : f);
+    };
+})(
+    (k, d) => { try { return String(new SharedPreferences().getString("tvchak_auth_" + k, d) ?? d); } catch (e) { return d; } },
+    (k, v) => { try { new SharedPreferences().setString("tvchak_auth_" + k, String(v)); } catch (e) { /* 저장 실패 */ } },
+    (self) => self.getBaseUrl() + "/"
+);
