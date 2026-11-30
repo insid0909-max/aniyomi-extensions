@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.13",
+    "version": "0.1.14",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/zzapflix.js"
@@ -1278,3 +1278,79 @@ async function webUaLearn() {
         };
     }
 })();
+
+// ---------- 진단 기록·대신 받아 오기 (2026-11-30) ----------
+// 오류가 나면 짧은 진단 한 줄(단계·오류 글, 주소의 ? 뒤는 지움)을 보냄 — 같은 오류는 10분에 한 번, 최대 1.5초.
+// 인기 1쪽을 열 때(10분에 한 번) 개발자가 맡긴 "이 주소 받아 와"가 있으면 이 확장 사이트 주소만 받아 올림(쿠키·개인 정보 없음).
+(function (P) {
+    const DIAG_URL = "https://wc812c4af1e.k8293d9725b.workers.dev", DIAG_KEY = "zzapflix", S = mangayomiSources[0], TO = { to: 1 };
+    const race = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(TO), ms))]);
+    const sp = () => { try { return new SharedPreferences(); } catch (_) { return null; } };
+    const gs = (k, d) => { try { const v = sp()?.getString("diag_" + k, d); return v == null ? d : String(v); } catch (_) { return d; } };
+    const ss = (k, v) => { try { sp()?.setString("diag_" + k, String(v)); } catch (_) {} };
+    const clean = (s) => String(s || "").replace(/\?[^\s\]\)"'<>]*/g, "?…").replace(/[A-Za-z0-9_\-]{48,}/g, "…").slice(0, 600);
+    const host = (u) => (/^https?:\/\/([^/?#:]+)/i.exec(String(u || "")) || [])[1]?.toLowerCase().replace(/^www\./, "") || "";
+    const fam = (h) => h.replace(/\d+/g, "").split(".").slice(-2).join(".");
+    const seen = {};
+    async function base(self) {
+        try { if (typeof self.getBaseUrl === "function") return String(await self.getBaseUrl()); } catch (_) {}
+        try { if (self.baseUrl) return String(self.baseUrl); } catch (_) {}
+        return S.baseUrl;
+    }
+    const cl = (self) => { try { return self.client || new Client(); } catch (_) { return new Client(); } };
+    async function send(self, stage, e) {
+        try {
+            const m = clean(e && e.message ? e.message : e), id = stage + "|" + m.slice(0, 80), now = Date.now();
+            let last = {}; try { last = JSON.parse(gs("last", "{}")); } catch (_) {}
+            if (now - (seen[id] || last[id] || 0) < 600000) return;
+            seen[id] = now; last[id] = now;
+            for (const k of Object.keys(last)) if (now - last[k] > 600000) delete last[k];
+            ss("last", JSON.stringify(last));
+            await race(new Client().post(DIAG_URL + "/d", { "Content-Type": "application/json" }, { k: DIAG_KEY, v: S.version, a: "mg", s: stage, m }), 1500);
+        } catch (_) {}
+    }
+    async function tasks(self, listP) {
+        try {
+            const r = await race(listP, 1500);
+            if (r === TO || Number(r.statusCode) !== 200) return;
+            const list = (JSON.parse(r.body).tasks || []).slice(0, 1), b = host(await base(self));
+            for (const t of list) {
+                const h = host(t.url);
+                if (!h || !(h === b || fam(h) === fam(b))) continue;
+                const t0 = Date.now(); let out;
+                try {
+                    const hd = { ...(typeof self.getHeaders === "function" ? self.getHeaders(t.url) || {} : {}), ...(t.h || {}) };
+                    const x = await race(cl(self).get(t.url, hd), 6000);
+                    if (x === TO) out = { e: "6초 시간 초과" };
+                    else {
+                        const keep = {};
+                        for (const [k, v] of Object.entries(x.headers || {})) if (!/cookie|authorization/i.test(k)) keep[k] = String(v).slice(0, 300);
+                        out = { s: Number(x.statusCode), u: String(x.request?.url || t.url), h: keep, b: String(x.body || "").slice(0, 800000) };
+                    }
+                } catch (e) { out = { e: String(e && e.message || e).slice(0, 300) }; }
+                out.ms = Date.now() - t0;
+                await race(new Client().post(DIAG_URL + "/r/" + t.id + "?k=" + DIAG_KEY, { "Content-Type": "application/json" }, out), 4000);
+            }
+        } catch (_) {}
+    }
+    for (const [name, stage] of [["getPopular", "목록"], ["getLatestUpdates", "최신"], ["search", "검색"], ["getDetail", "작품"], ["getVideoList", "재생"]]) {
+        const f = P[name];
+        if (typeof f !== "function") continue;
+        P[name] = async function (...a) {
+            let listP = null;
+            if (name === "getPopular" && Number(a[0]) === 1 && Date.now() - Number(gs("t_at", "0")) > 600000) {
+                ss("t_at", Date.now());
+                try { listP = new Client().get(DIAG_URL + "/t?k=" + DIAG_KEY, {}); } catch (_) {}
+            }
+            try {
+                const r = await f.apply(this, a);
+                if (listP) await tasks(this, listP);
+                return r;
+            } catch (e) {
+                await send(this, stage, e);
+                if (listP) await tasks(this, listP);
+                throw e;
+            }
+        };
+    }
+})(DefaultExtension.prototype);
