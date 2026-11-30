@@ -1,4 +1,41 @@
 // 진단 기록·대신 받아 오기 (쓰는 입구만, 읽기는 Cloudflare 관리 통로로). 공개 확장이 쓰므로 비밀값 없음: 크기·형식·하루 횟수 제한.
+// 휴대폰 감시(2026-11-30): 매일 예약 실행으로 해외에서 막힌 사이트마다 "지금 주소 첫 화면 받아 와"를 맡기고,
+// 휴대폰 결과가 오면 요약(HTTP·최종 주소·진짜 화면 표시·보안 확인 여부)만 sum: 에 저장 → GET /s 로 공개(화면 내용은 비공개 그대로).
+const DOMAINS = "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json";
+const WATCH = [
+  { dk: "tvchak", k: "tvchak", path: "/", mark: "티비착[\\s\\S]*/vod/detail/|/vod/detail/[\\s\\S]*티비착" },
+  { dk: "hoohootv", k: "hoohootv", path: "/home", mark: "/detail/" },
+  { dk: "zzap", k: "zzapflix", path: "/", mark: "episode-content-item|share-title|vodview\\.php|vodlist\\.php" },
+  { dk: "anilife", k: "anilife", path: "/", mark: "애니라이프" },
+  { dk: "kotbc", k: "kotbc", path: "/", mark: "sister_sites" },
+  { dk: "aniweek", k: "aniweek", path: "/", mark: "sister_sites" },
+  { dk: "ohli24", k: "ohli24", path: "/", mark: "show-item|애니24" },
+];
+const CHALLENGE = /<title>\s*Just a moment|cf-chl|cf_chl_opt|gokuProps|awswaf/i;
+async function plan(env) {
+  let d = {};
+  try { d = (await (await fetch(DOMAINS, { cf: { cacheTtl: 0 } })).json()).domains || {}; } catch (e) { return; }
+  for (const w of WATCH) {
+    const base = String((d[w.dk] || {}).baseUrl || "").replace(/\/+$/, "");
+    if (!/^https:\/\//.test(base)) continue;
+    const pend = await env.KV.list({ prefix: `t:${w.k}:` });
+    let busy = false;
+    for (const x of pend.keys) if (await env.KV.get("w:" + x.name.split(":")[2])) busy = true;
+    if (busy) continue;
+    const id = rnd();
+    await env.KV.put(`t:${w.k}:${id}`, JSON.stringify({ url: base + w.path, h: {} }), { expirationTtl: 3 * 86400 });
+    await env.KV.put("w:" + id, JSON.stringify({ ...w, base, at: Date.now() }), { expirationTtl: 3 * 86400 });
+  }
+}
+async function summarize(env, id, k, j) {
+  const w = await env.KV.get("w:" + id, { type: "json" });
+  if (!w) return;
+  const b = String(j.b || ""), host = (/^https?:\/\/([^/?#:]+)/i.exec(String(j.u || "")) || [])[1] || "";
+  const sum = { t: Date.now(), dk: w.dk, k, base: w.base, s: j.s ?? null, host: host.toLowerCase(), ok: Number(j.s) === 200 && new RegExp(w.mark, "i").test(b),
+    challenge: CHALLENGE.test(b.slice(0, 20000)), len: b.length, ms: j.ms ?? null, e: cut(j.e, 200), a: cut(j.a, 4) };
+  await env.KV.put("sum:" + w.dk, JSON.stringify(sum), { expirationTtl: 30 * 86400 });
+  await env.KV.delete("w:" + id);
+}
 const H = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
 const J = (o, c = 200) => new Response(JSON.stringify(o), { status: c, headers: { ...H, "Content-Type": "application/json" } });
 const KEY = /^[a-z0-9_]{2,24}$/;
@@ -22,6 +59,11 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: H });
     const cfg = (await env.KV.get("cfg", { type: "json" })) || { on: true };
     if (p === "/h") return J({ ok: true, on: !!cfg.on });
+    if (req.method === "GET" && p === "/s") {
+      const l = await env.KV.list({ prefix: "sum:" }), out = {};
+      for (const x of l.keys) out[x.name.slice(4)] = await env.KV.get(x.name, { type: "json" });
+      return J({ on: !!cfg.on, sites: out });
+    }
     if (!cfg.on) return J({ on: false });
     try {
       if (req.method === "POST" && p === "/d") {
@@ -46,11 +88,16 @@ export default {
         const j = await body(req, 900000);
         await env.KV.put(`r:${m[1]}`, JSON.stringify({ t: Date.now(), k, s: j.s, u: cut(j.u, 500), h: j.h || {}, ms: j.ms, b: cut(j.b, 800000), e: cut(j.e, 300) }), { expirationTtl: 7 * 86400 });
         await env.KV.delete(tk);
+        await summarize(env, m[1], k, j);
         return J({ ok: true });
       }
     } catch (e) {
       return J({ e: "bad" }, typeof e === "number" ? e : 400);
     }
     return J({ e: "nf" }, 404);
+  },
+  async scheduled(event, env, ctx) {
+    const cfg = (await env.KV.get("cfg", { type: "json" })) || { on: true };
+    if (cfg.on) ctx.waitUntil(plan(env));
   },
 };

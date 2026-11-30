@@ -114,7 +114,7 @@ object Diag {
             } catch (e: Throwable) {
                 out.put("e", (e.message ?: e.javaClass.simpleName).take(300))
             }
-            out.put("ms", System.currentTimeMillis() - t0)
+            out.put("ms", System.currentTimeMillis() - t0).put("a", "ay")
             post("/r/" + t.getString("id") + "?k=" + key, out)
         }
     }
