@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.9",
+    "version": "0.1.10",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/zzapflix.js"
@@ -1079,4 +1079,23 @@ const AUTH_SLOW = "응답이 6초 넘게 없어요 — 사이트가 인증(보�
     };
     const filters = ext.getFilterList;
     ext.getFilterList = function () { return authInsert(filters.call(this), A.line()); };
+})();
+// ── 요청 줄이기 (0.1.10, 2026-11-30 사용자 "1 2 진행"): 목록 화면 5분·작품 화면 3분 기억 — 같은 화면을 다시 열 때 사이트에 다시 묻지 않음
+// (요청이 몰리면 보안 확인·방화벽 막힘이 잦아짐). 회차·플레이어 화면(재생)은 매번 새로. 요청 간격 0.35초는 0.1.7 부터.
+(function () {
+    const ext = DefaultExtension.prototype;
+    const PAGES = new Map();
+    const page = ext.page;
+    ext.page = async function (url, stage) {
+        const ttl = stage === "목록" ? 300000 : stage === "작품" ? 180000 : 0;
+        if (!ttl) return page.apply(this, arguments);
+        const key = String(url), hit = PAGES.get(key);
+        if (hit && Date.now() - hit.at < ttl) return hit.body;
+        const body = await page.apply(this, arguments);
+        if (typeof body === "string" && body.length > 2000) {
+            PAGES.set(key, { at: Date.now(), body });
+            if (PAGES.size > 40) PAGES.delete(PAGES.keys().next().value);
+        }
+        return body;
+    };
 })();
