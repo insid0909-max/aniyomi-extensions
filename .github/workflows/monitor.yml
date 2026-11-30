@@ -77,5 +77,11 @@ jobs:
           MSG=$(node -e "const s=require(process.env.STATE_DIR+'/summary.json');console.log(s.domainChanges.map(c=>c.name+' '+c.from.replace('https://','')+' -> '+c.to.replace('https://','')).join(', '))")
           git add -A
           git commit -q -m "사이트 주소 자동 갱신: $MSG"
-          git push -q origin HEAD:master
+          # 감시 중에 다른 커밋이 먼저 올라가면 거절됨(2026-11-25·28·30 주소 갱신을 놓침) → 최신을 받아 합친 뒤 3번까지 다시
+          for i in 1 2 3; do
+            if git push -q origin HEAD:master; then break; fi
+            [ "$i" = 3 ] && exit 1
+            sleep $((i * 10))
+            git pull -q --rebase origin master || { git rebase --abort; exit 1; }
+          done
           gh workflow run build_push.yml --ref master

@@ -1,5 +1,7 @@
 name: PR build check
 
+# 2026-11-30: 원래 틀은 모든 모듈(src/*/*)을 빌드해 쓰지 않는 외국 모듈(jellyfin·googledrive — 부품 injekt 를 더 받을 수 없음)에서
+# 늘 실패하고 우리 모듈까지 가지 못했음 → master 빌드(build_push.yml)와 같은 두 모듈만 컴파일·줄 검사 + 망가요미 JS 문법 검사
 on:
   pull_request:
     paths:
@@ -12,52 +14,21 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-env:
-  CI_CHUNK_SIZE: 65
-
 jobs:
-  prepare:
-    name: Prepare job
+  check:
+    name: Build and lint (TVroom · 실시간스포츠 · 망가요미 JS)
     runs-on: ubuntu-latest
-    outputs:
-      individualMatrix: ${{ steps.generate-matrices.outputs.individualMatrix }}
-    steps:
-      - name: Clone repo
-        uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4
-
-      - name: Validate Gradle Wrapper
-        uses: gradle/wrapper-validation-action@a494d935f4b56874c4a5a87d19af7afcf3a163d0 # v2
-
-      - name: Get number of modules
-        run: |
-          set -x
-          projects=(src/*/*)
-
-          echo "NUM_INDIVIDUAL_MODULES=${#projects[@]}" >> $GITHUB_ENV
-
-      - id: generate-matrices
-        name: Create output matrices
-        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7
-        with:
-          script: |
-            const numIndividualModules = process.env.NUM_INDIVIDUAL_MODULES;
-            const chunkSize = process.env.CI_CHUNK_SIZE;
-
-            const numIndividualChunks = Math.ceil(numIndividualModules / chunkSize);
-
-            console.log(`Individual modules: ${numIndividualModules} (${numIndividualChunks} chunks of ${chunkSize})`);
-
-            core.setOutput('individualMatrix', { 'chunk': [...Array(numIndividualChunks).keys()] });
-
-  build_individual:
-    name: Build individual modules
-    needs: prepare
-    runs-on: ubuntu-latest
-    strategy:
-      matrix: ${{ fromJSON(needs.prepare.outputs.individualMatrix) }}
     steps:
       - name: Checkout PR
         uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4
+
+      - name: Mangayomi JS syntax
+        run: |
+          fail=0
+          while IFS= read -r f; do
+            node --check "$f" || { echo "::error file=$f::JS 문법 오류"; fail=1; }
+          done < <(find mangayomi/javascript -name '*.js' -not -path '*/off/*')
+          exit $fail
 
       - name: Set up JDK
         uses: actions/setup-java@387ac29b308b003ca37ba93a6cab5eb57c8f5f93 # v4
@@ -70,7 +41,7 @@ jobs:
         with:
           cache-read-only: true
 
-      - name: Build extensions (chunk ${{ matrix.chunk }})
-        env:
-          CI_CHUNK_NUM: ${{ matrix.chunk }}
-        run: ./gradlew -p src assembleDebug
+      - name: Compile and lint
+        run: |
+          ./gradlew :src:ko:tvroom:compileDebugKotlin :src:ko:livesports:compileDebugKotlin \
+            :src:ko:tvroom:lintKotlinMain :src:ko:livesports:lintKotlinMain --stacktrace
