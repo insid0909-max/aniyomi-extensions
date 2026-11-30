@@ -21,7 +21,6 @@ import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -47,7 +46,7 @@ import java.util.concurrent.TimeUnit
  * 재생 페이지의 `var player_aaaa={...}` 안에 영상 주소(mp4/m3u8)가 그대로 들어 있다.
  * 사이트가 해외 접속을 막아서 저장소 감시는 못 하고, 주소 자동 찾기는 폰에서 동작한다.
  */
-class TVchak : AnimeHttpSource(), ConfigurableAnimeSource {
+class TVchak : DiagSource("tvchak"), ConfigurableAnimeSource {
 
     override val name = "티비착"
     override val lang = "ko"

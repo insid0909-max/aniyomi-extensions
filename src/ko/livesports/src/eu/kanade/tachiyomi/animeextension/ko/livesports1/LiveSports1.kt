@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.preference.EditTextPreference
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
+import eu.kanade.tachiyomi.animeextension.ko.livesports.DiagSource
 import eu.kanade.tachiyomi.animeextension.ko.livesports.DomainGuard
 import eu.kanade.tachiyomi.animeextension.ko.livesports.DomainList
 import eu.kanade.tachiyomi.animeextension.ko.livesports.ExtStatus
@@ -17,7 +18,6 @@ import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -41,7 +41,7 @@ import java.util.TimeZone
  * dttm(세계 표준시 UTC), oair(1=방송 중), surl·surl2·surl3(m3u8)}]' → 그대로 읽음 (암호 풀기 없음).
  * 목록·상세·회차는 모두 중계 화면 한 번 받기로 만들고, 카드 조건은 주소 # 뒤(서버로 안 감)에 실어 둠.
  */
-class LiveSports1 : AnimeHttpSource(), ConfigurableAnimeSource {
+class LiveSports1 : DiagSource("livesports1"), ConfigurableAnimeSource {
 
     override val name = "실시간스포츠1"
     override val lang = "ko"

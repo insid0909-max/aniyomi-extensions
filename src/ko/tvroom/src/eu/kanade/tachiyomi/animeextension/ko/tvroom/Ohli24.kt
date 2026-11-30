@@ -20,7 +20,6 @@ import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +52,7 @@ import java.util.concurrent.TimeUnit
  * 검색: /search/keyword-{검색어}[-parent_id-0-page-N].html, 작품: /{번호}/{제목}.html (회차 .eps-box, 날짜 .eps-date),
  * 회차: /{번호}/{제목}-N화.html 안의 iframe#video(michealcdn.com/video/…) 플레이어
  */
-class Ohli24 : AnimeHttpSource(), ConfigurableAnimeSource {
+class Ohli24 : DiagSource("ohli24"), ConfigurableAnimeSource {
 
     override val name = "애니24"
     override val lang = "ko"
@@ -309,7 +308,7 @@ class Ohli24 : AnimeHttpSource(), ConfigurableAnimeSource {
     }
 
     // ================= 영상 =================
-    override suspend fun getVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
+    override suspend fun diagVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
         val pageUrl = baseUrl + episode.url
         val doc = client.newCall(GET(pageUrl, h())).execute().use { res ->
             if (!res.isSuccessful) throw Exception("회차 화면을 열지 못했습니다 (HTTP ${res.code})")

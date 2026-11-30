@@ -14,7 +14,6 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -37,7 +36,7 @@ import java.net.URLEncoder
  * 회차: /watch/{번호}/a1/k{N}/ 화면 안 var player_aaaa={…} 의 actual_url(m3u8)·subtitle_url(한국어 vtt).
  *   영상 주소에 짧은 기한(expires)이 붙어 있어 재생할 때마다 회차 화면을 새로 읽음.
  */
-class Linkani : AnimeHttpSource(), ConfigurableAnimeSource {
+class Linkani : DiagSource("linkani"), ConfigurableAnimeSource {
 
     override val name = "링크애니"
     override val lang = "ko"
@@ -265,7 +264,7 @@ class Linkani : AnimeHttpSource(), ConfigurableAnimeSource {
     }
 
     // ================= 영상 =================
-    override suspend fun getVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
+    override suspend fun diagVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
         val pageUrl = baseUrl + episode.url
         val html = client.newCall(GET(pageUrl, h())).execute().use { res ->
             if (!res.isSuccessful) throw Exception("회차 화면을 열지 못했습니다 (HTTP ${res.code})")
