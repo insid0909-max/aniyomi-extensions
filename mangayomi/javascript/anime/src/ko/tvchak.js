@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": true,
-    "version": "0.1.62",
+    "version": "0.1.63",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/tvchak.js"
@@ -1202,7 +1202,7 @@ function appClient(raw) {
     };
     const withUa = (headers) => {
         const out = Object.assign({}, headers || {});
-        if (!Object.keys(out).some((k) => k.toLowerCase() === "user-agent")) out["User-Agent"] = fallbackUa;
+        if (!Object.keys(out).some((k) => k.toLowerCase() === "user-agent")) out["User-Agent"] = webUa() || fallbackUa;
         return out;
     };
     // 망가요미 기본 통신이 끊기면 연결을 재사용하지 않는 별도 통신으로 한 번 더 (애니24에서 효과 확인, DC 확장과 같은 방법)
@@ -1726,3 +1726,57 @@ const AUTH_SLOW_UNUSED = "응답이 6초 넘게 없어요 — 사이트가 인�
     (k, v) => { try { new SharedPreferences().setString("tvchak_auth_" + k, String(v)); } catch (e) { /* 저장 실패 */ } },
     (self) => self.getBaseUrl() + "/"
 );
+// ── 웹뷰의 진짜 브라우저 표시 (2026-11-30 사용자 "1 3 진행" — 인증 유효 시간을 끝까지 쓰기): 보안 확인 통과 쿠키는 웹뷰의 브라우저 표시(User-Agent)에 묶임.
+// 확장 코드에 박힌 가짜 표시(Pixel 7 크롬 등)로 보내면 그 요청은 인증이 안 맞음 → 숨은 웹뷰에서 navigator.userAgent 를 한 번 읽어(1주일마다 다시) 저장하고,
+// 표지·고정 표시 모드 등 표시를 넣는 모든 곳에 그 값을 씀(애니요미 WebUa 와 같은 생각). 못 읽으면 예전 값 그대로.
+var WEB_UA_CACHE = null;
+function webUa() {
+    if (WEB_UA_CACHE === null) {
+        WEB_UA_CACHE = "";
+        try { WEB_UA_CACHE = String(new SharedPreferences().getString("webview_ua", "") || ""); } catch (e) { WEB_UA_CACHE = ""; }
+    }
+    return WEB_UA_CACHE;
+}
+function uaFix(h) {
+    const ua = webUa();
+    if (!ua || !h || typeof h !== "object") return h;
+    const out = {};
+    for (const k in h) out[k] = k.toLowerCase() === "user-agent" ? ua : h[k];
+    return out;
+}
+async function webUaLearn() {
+    if (typeof evaluateJavascriptViaWebview !== "function") return;
+    let sp;
+    try { sp = new SharedPreferences(); } catch (e) { return; }
+    if (webUa() && Date.now() - (Number(sp.getString("webview_ua_at", "0")) || 0) < 7 * 86400000) return;
+    if (Date.now() - (Number(sp.getString("webview_ua_try", "0")) || 0) < 3600000) return;
+    sp.setString("webview_ua_try", String(Date.now()));
+    try {
+        const r = await Promise.race([
+            evaluateJavascriptViaWebview("https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json", {}, ["window.flutter_inappwebview.callHandler('setResponse','UA:'+navigator.userAgent);"], 5),
+            new Promise((ok) => setTimeout(() => ok(null), 5500)),
+        ]);
+        const s = String(r || "");
+        if (s.startsWith("UA:") && /^Mozilla\/5\.0 /.test(s.slice(3)) && s.length < 400) {
+            WEB_UA_CACHE = s.slice(3);
+            sp.setString("webview_ua", WEB_UA_CACHE);
+            sp.setString("webview_ua_at", String(Date.now()));
+        }
+    } catch (e) { /* 다음에 다시 */ }
+}
+(function () {
+    const ext = DefaultExtension.prototype;
+    for (const name of ["getHeaders", "headers"]) {
+        const fn = ext[name];
+        if (typeof fn !== "function") continue;
+        ext[name] = function () { return uaFix(fn.apply(this, arguments)); };
+    }
+    for (const name of ["getPopular", "getLatestUpdates"]) {
+        const fn = ext[name];
+        if (typeof fn !== "function") continue;
+        ext[name] = async function (page) {
+            if (Number(page) === 1) { try { await webUaLearn(); } catch (e) { /* 목록은 그대로 */ } }
+            return fn.apply(this, arguments);
+        };
+    }
+})();

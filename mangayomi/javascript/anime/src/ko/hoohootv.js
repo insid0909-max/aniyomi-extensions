@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.12",
+    "version": "0.2.13",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -69,7 +69,7 @@ save(k,v){try{new SharedPreferences().setString("hh_"+k,String(v))}catch(_){}}
 getBaseUrl(){const m=this.pref("domain").trim().replace(/\/+$/,"");if(m&&!site(m))throw Error("후후티비의 https 주소를 입력해 주세요.");const a=this.pref("auto_domain");return m||this._site||(site(a)?a:mangayomiSources[0].baseUrl)}
 get client(){return this._client||(this._client=new Client({timeout:6,connectTimeout:4}))}
 getHeaders(u){const o=origin(u)||this.getBaseUrl();return {"User-Agent":HH_UA,Referer:o+"/"}}
-async request(u,r){const h={Referer:r||this.getBaseUrl()+"/"};try{return await this.client.get(u,h)}catch(_){if(/timeout|timed out/i.test(String((_&&_.message)||_)))throw _;return this.client.get(u,{...h,"User-Agent":HH_UA})}}
+async request(u,r){const h={Referer:r||this.getBaseUrl()+"/"};try{return await this.client.get(u,h)}catch(_){if(/timeout|timed out/i.test(String((_&&_.message)||_)))throw _;return this.client.get(u,{...h,"User-Agent":webUa()||HH_UA})}}
 async adopt(u){if(!site(u))return false;const r=await this.request(u+"/home",u+"/");if(Number(r.statusCode)!==200||!String(r.body).includes("/detail/"))return false;this._site=u;this.save("auto_domain",u);this._cache?.clear();return true}
 async discover(){if(this.pref("auto","true")==="false"||Date.now()-Number(this.pref("discover_at","0"))<60000)return false;this.save("discover_at",Date.now());const c=[];try{const r=await this.client.get("https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json",{}),u=String(JSON.parse(String(r.body||"{}")).domains?.hoohootv?.baseUrl||"").replace(/\/+$/,"");if(site(u))c.push(u)}catch(_){}try{const r=await this.request("https://telegra.ph/%ED%9B%84%ED%9B%84%ED%8B%B0%EB%B9%84-%EC%B5%9C%EC%8B%A0-%EC%A3%BC%EC%86%8C-09-03");for(const u of String(r.body||"").match(/https:\/\/[a-z]{2}\.hoohootv\d+\.xyz/gi)||[])c.push(u.toLowerCase())}catch(_){}for(const u of [...new Set(c)].slice(0,4))if(u!==this.getBaseUrl()&&await this.adopt(u)){if(this.pref("domain").trim())this.save("domain",u);return true}return false}
 async html(p,page=1){let r;const U=this.getBaseUrl()+String(p).replace(/[^\x00-\x7f]+/g,encodeURIComponent);if(this.gateOn()){const g0=await this.gatePage(U,true);if(g0.html)return g0.html}try{r=await this.request(U)}catch(_){const em=String((_&&_.message)||_);if(/timeout|timed out/i.test(em))throw Error(AUTH_SLOW+" [목록·작품 · "+U.replace(/^https?:\/\//,"").split("?")[0].substring(0,50)+"]");if(/redirect/i.test(em)){this.save("gate_at",Date.now());const g=await this.gatePage(U);if(g.html)return g.html;throw Error("후후티비 작품 화면을 받지 못했어요(사이트가 다른 주소로 계속 넘김). 웹뷰로 이 작품을 한 번 연 뒤 다시 불러오세요. [넘김 "+g.hops.join(" → ").substring(0,110)+"]")}if(await this.discover())return this.html(p,page);throw Error("후후티비 연결 실패. 현재 주소를 확인해 주세요. ["+em.replace(/\s+/g," ").substring(0,90)+"]")}let s=Number(r.statusCode),b=String(r.body||"");if(s===451)throw Error("HTTP 451: 접근이 제한되었습니다.");if(secIs(s,b)){const w=await secPass(U,15000);if(w)return w;try{const r2=await this.request(U);s=Number(r2.statusCode);b=String(r2.body||"")}catch(_){}if(secIs(s,b))throw Error(secKind(s,b)+"을 자동으로 마치지 못했어요. 오른쪽 위 지구본(웹뷰)으로 한 번 열었다 닫은 뒤 다시 불러오세요. [목록·작품 · HTTP "+s+" · "+U.replace(/^https?:\/\//,"").split("?")[0].substring(0,50)+"]")}if(s===404&&page>1)return "";if(s>=500&&await this.discover())return this.html(p,page);if(s!==200)throw Error("후후티비 HTTP "+s);return b}
@@ -889,35 +889,45 @@ DefaultExtension.prototype.gatePage = async function (U, quick) {
     if (!this._jar) { try { this._jar = JSON.parse(this.pref("gate_jar", "{}")) || {}; } catch (e) { this._jar = {}; } }
     const jar = this._jar;
     const keep = () => { try { this.save("gate_jar", JSON.stringify(jar).substring(0, 4000)); } catch (e) { /* 저장 실패는 넘어감 */ } };
-    const hops = [], seen = {};
-    let u = U, ref = this.getBaseUrl() + "/";
-    for (let i = 0; i < 12; i++) {
-        const host = ((/^https?:\/\/([^/?#]+)/i.exec(u) || [])[1] || "").toLowerCase();
-        const h = { Referer: ref };
-        if (jar[host]) h.Cookie = Object.keys(jar[host]).map((k) => k + "=" + jar[host][k]).join("; ");
-        let r;
-        try { r = await c.get(u, h); } catch (e) { hops.push(host + " 연결 실패"); break; }
-        const code = Number(r.statusCode), hd = r.headers || {};
-        let got = 0;
-        for (const k of Object.keys(hd)) {
-            if (k.toLowerCase() !== "set-cookie") continue;
-            for (const one of String(hd[k]).split(/,(?=\s*[A-Za-z0-9_.!$%&'*+^`|~-]+=)/)) {
-                const m = /^\s*([^=;\s]+)=([^;]*)/.exec(one);
-                if (m) { (jar[host] = jar[host] || {})[m[1]] = m[2]; got++; }
+    // 0.2.13: 쿠키를 직접 붙이면 앱이 가진 쿠키(웹뷰 인증 포함)를 안 붙임 → 먼저 앱에 맡기고("app"), 맴돌면 직접 붙이기("jar"). 된 방식을 기억해 먼저 씀
+    const hops = [];
+    const run = async (useJar) => {
+        const seen = {};
+        let u = U, ref = this.getBaseUrl() + "/";
+        for (let i = 0; i < 12; i++) {
+            const host = ((/^https?:\/\/([^/?#]+)/i.exec(u) || [])[1] || "").toLowerCase();
+            const h = { Referer: ref };
+            if (useJar && jar[host]) h.Cookie = Object.keys(jar[host]).map((k) => k + "=" + jar[host][k]).join("; ");
+            let r;
+            try { r = await c.get(u, h); } catch (e) { hops.push(host + " 연결 실패"); return ""; }
+            const code = Number(r.statusCode), hd = r.headers || {};
+            let got = 0;
+            for (const k of Object.keys(hd)) {
+                if (k.toLowerCase() !== "set-cookie") continue;
+                for (const one of String(hd[k]).split(/,(?=\s*[A-Za-z0-9_.!$%&'*+^`|~-]+=)/)) {
+                    const m = /^\s*([^=;\s]+)=([^;]*)/.exec(one);
+                    if (m) { (jar[host] = jar[host] || {})[m[1]] = m[2]; got++; }
+                }
             }
+            hops.push((useJar ? "" : "앱 ") + host + " " + code + (got ? " 쿠키" + got : ""));
+            if (code >= 300 && code < 400) {
+                const lk = Object.keys(hd).find((k) => k.toLowerCase() === "location");
+                if (!lk) return "";
+                const nx = hhAbs(u, hd[lk]), key = nx + "|" + (useJar ? JSON.stringify(jar) : "");
+                if (seen[key]) { hops.push("같은 곳 반복"); return ""; }
+                seen[key] = 1; ref = u; u = nx;
+                continue;
+            }
+            const b = String(r.body || "");
+            if (code === 200 && /hoohootv\d+\./i.test(host) && HH_REAL.test(b)) return b;
+            return "";
         }
-        hops.push(host + " " + code + (got ? " 쿠키" + got : ""));
-        if (code >= 300 && code < 400) {
-            const lk = Object.keys(hd).find((k) => k.toLowerCase() === "location");
-            if (!lk) break;
-            const nx = hhAbs(u, hd[lk]), key = nx + "|" + JSON.stringify(jar);
-            if (seen[key]) { hops.push("같은 곳 반복"); break; }
-            seen[key] = 1; ref = u; u = nx;
-            continue;
-        }
-        const b = String(r.body || "");
-        if (code === 200 && /hoohootv\d+\./i.test(host) && HH_REAL.test(b)) { keep(); return { html: b, hops }; }
-        break;
+        return "";
+    };
+    const first = this.pref("gate_mode", "app") === "jar" ? [true, false] : [false, true];
+    for (const useJar of first) {
+        const b = await run(useJar);
+        if (b) { keep(); this.save("gate_mode", useJar ? "jar" : "app"); return { html: b, hops }; }
     }
     keep();
     if (quick) return { html: "", hops };
@@ -1090,3 +1100,57 @@ const AUTH_SLOW = "응답이 6초 넘게 없어요 — 사이트가 인증(보�
         };
     }
 })("hh_");
+// ── 웹뷰의 진짜 브라우저 표시 (2026-11-30 사용자 "1 3 진행" — 인증 유효 시간을 끝까지 쓰기): 보안 확인 통과 쿠키는 웹뷰의 브라우저 표시(User-Agent)에 묶임.
+// 확장 코드에 박힌 가짜 표시(Pixel 7 크롬 등)로 보내면 그 요청은 인증이 안 맞음 → 숨은 웹뷰에서 navigator.userAgent 를 한 번 읽어(1주일마다 다시) 저장하고,
+// 표지·고정 표시 모드 등 표시를 넣는 모든 곳에 그 값을 씀(애니요미 WebUa 와 같은 생각). 못 읽으면 예전 값 그대로.
+var WEB_UA_CACHE = null;
+function webUa() {
+    if (WEB_UA_CACHE === null) {
+        WEB_UA_CACHE = "";
+        try { WEB_UA_CACHE = String(new SharedPreferences().getString("webview_ua", "") || ""); } catch (e) { WEB_UA_CACHE = ""; }
+    }
+    return WEB_UA_CACHE;
+}
+function uaFix(h) {
+    const ua = webUa();
+    if (!ua || !h || typeof h !== "object") return h;
+    const out = {};
+    for (const k in h) out[k] = k.toLowerCase() === "user-agent" ? ua : h[k];
+    return out;
+}
+async function webUaLearn() {
+    if (typeof evaluateJavascriptViaWebview !== "function") return;
+    let sp;
+    try { sp = new SharedPreferences(); } catch (e) { return; }
+    if (webUa() && Date.now() - (Number(sp.getString("webview_ua_at", "0")) || 0) < 7 * 86400000) return;
+    if (Date.now() - (Number(sp.getString("webview_ua_try", "0")) || 0) < 3600000) return;
+    sp.setString("webview_ua_try", String(Date.now()));
+    try {
+        const r = await Promise.race([
+            evaluateJavascriptViaWebview("https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json", {}, ["window.flutter_inappwebview.callHandler('setResponse','UA:'+navigator.userAgent);"], 5),
+            new Promise((ok) => setTimeout(() => ok(null), 5500)),
+        ]);
+        const s = String(r || "");
+        if (s.startsWith("UA:") && /^Mozilla\/5\.0 /.test(s.slice(3)) && s.length < 400) {
+            WEB_UA_CACHE = s.slice(3);
+            sp.setString("webview_ua", WEB_UA_CACHE);
+            sp.setString("webview_ua_at", String(Date.now()));
+        }
+    } catch (e) { /* 다음에 다시 */ }
+}
+(function () {
+    const ext = DefaultExtension.prototype;
+    for (const name of ["getHeaders", "headers"]) {
+        const fn = ext[name];
+        if (typeof fn !== "function") continue;
+        ext[name] = function () { return uaFix(fn.apply(this, arguments)); };
+    }
+    for (const name of ["getPopular", "getLatestUpdates"]) {
+        const fn = ext[name];
+        if (typeof fn !== "function") continue;
+        ext[name] = async function (page) {
+            if (Number(page) === 1) { try { await webUaLearn(); } catch (e) { /* 목록은 그대로 */ } }
+            return fn.apply(this, arguments);
+        };
+    }
+})();
