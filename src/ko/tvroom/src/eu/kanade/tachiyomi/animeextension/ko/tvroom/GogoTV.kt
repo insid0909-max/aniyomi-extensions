@@ -802,6 +802,7 @@ class GogoTV(private val fixedCat: Int = -1) : AnimeHttpSource(), ConfigurableAn
         private val PATH_REGEX = Regex("""^https?://[^/]+(/.*)$""")
         private val PAGE_REGEX = Regex("""[?&]page=(\d+)""")
         private val EP_REGEX = Regex("""제\s*(\d+)\s*회|E(\d+)""")
+
         // 화면 안 입력칸 예시(placeholder) 같은 가짜 영상 주소
         private val FAKE_MEDIA = Regex("""^https?://(?:www\.)?example\.(?:com|org|net)/""", RegexOption.IGNORE_CASE)
         private val MEDIA_REGEX = Regex(
