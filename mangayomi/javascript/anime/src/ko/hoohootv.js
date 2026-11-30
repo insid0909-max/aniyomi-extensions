@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.17",
+    "version": "0.2.18",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -882,7 +882,8 @@ function hhAbs(base, loc) {
 }
 // 0.2.9: 넘김 반복을 한 번 겪으면 6시간 동안은 기억해 둔 쿠키로 바로 받는 길을 먼저(실패하면 원래 순서), 쿠키는 앱 저장 칸에 기억
 DefaultExtension.prototype.gateOn = function () {
-    return Date.now() - (Number(this.pref("gate_at", "0")) || 0) < 6 * 3600000;
+    // 0.2.18: 6시간 → 10분 (규칙 "한 번 실패하면 몇 시간 동안 느린 길만 쓰지 말 것" — 평소엔 앱 통신 먼저)
+    return Date.now() - (Number(this.pref("gate_at", "0")) || 0) < 10 * 60000;
 };
 DefaultExtension.prototype.gatePage = async function (U, quick) {
     const c = this._gc || (this._gc = new Client({ useDartHttpClient: true, followRedirects: false, timeout: 8, connectTimeout: 5 }));
