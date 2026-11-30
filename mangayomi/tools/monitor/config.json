@@ -20,6 +20,18 @@
    "regex": "k\\d+\\.kotbc\\d*\\.com"
   },
   {
+   "name": "애니위크",
+   "key": "aniweek",
+   "url": "https://korsite.net/",
+   "regex": "(?:[a-z]\\d+\\.)?aniweek\\d*\\.com"
+  },
+  {
+   "name": "애니24",
+   "key": "ohli24",
+   "url": "https://korsite.net/",
+   "regex": "[a-z]\\d+\\.ohli24\\.net"
+  },
+  {
    "name": "티비위키",
    "key": "tvwiki",
    "url": "https://tvwiki.store/",
