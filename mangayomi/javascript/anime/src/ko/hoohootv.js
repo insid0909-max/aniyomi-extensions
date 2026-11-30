@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.18",
+    "version": "0.2.19",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -1156,6 +1156,24 @@ async function webUaLearn() {
             return fn.apply(this, arguments);
         };
     }
+})();
+
+// ---------- 0.2.19 (2026-12-01): 작품 화면 대신 다른 화면이 오면 넘김을 쿠키와 함께 직접 따라가 다시 받기 ----------
+// 후후티비가 세션 다리 넘김(다른 도메인을 거쳐 돌아오기)을 넣은 뒤, 망가요미 통신이 작품이 아닌 화면(첫 화면 등)에 도착하는 일이 있음
+// → 회차 자료(episodes-data)가 없으면 gatePage(한 단계씩·쿠키 함께)로 다시, 그래도 안 되면 받은 화면 제목·넘김 경로를 오류에 붙임
+(function () {
+    const ext = DefaultExtension.prototype, html = ext.html;
+    ext.html = async function (p, page) {
+        const path = String(p || ""), body = await html.apply(this, arguments);
+        const wantDetail = /\/detail\//.test(path) && !/[?&]episode=/.test(path);
+        if (!wantDetail || /episodes-data/i.test(String(body || ""))) return body;
+        const U = this.getBaseUrl() + path.replace(/[^\x00-\x7f]+/g, encodeURIComponent);
+        const title = ((/<title[^>]*>([^<]{0,60})/i.exec(String(body || "")) || [])[1] || "-").trim();
+        let g = { html: "", hops: [] };
+        try { g = await this.gatePage(U, true); } catch (e) { g = { html: "", hops: ["다시 받기 실패 " + String((e && e.message) || e).slice(0, 60)] }; }
+        if (g.html && /episodes-data/i.test(g.html)) return g.html;
+        throw Error("회차 JSON(episodes-data)이 없습니다. [받은 화면 \"" + title + "\" " + String(body || "").length + "자 · 다시 받기 넘김 " + (g.hops || []).join(" → ").slice(0, 160) + "]");
+    };
 })();
 
 // ---------- 진단 기록·대신 받아 오기 (2026-11-30) ----------
