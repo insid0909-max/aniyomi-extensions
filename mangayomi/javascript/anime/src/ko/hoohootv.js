@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.9",
+    "version": "0.2.10",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -69,10 +69,10 @@ save(k,v){try{new SharedPreferences().setString("hh_"+k,String(v))}catch(_){}}
 getBaseUrl(){const m=this.pref("domain").trim().replace(/\/+$/,"");if(m&&!site(m))throw Error("후후티비의 https 주소를 입력해 주세요.");const a=this.pref("auto_domain");return m||this._site||(site(a)?a:mangayomiSources[0].baseUrl)}
 get client(){return this._client||(this._client=new Client({timeout:6,connectTimeout:4}))}
 getHeaders(u){const o=origin(u)||this.getBaseUrl();return {"User-Agent":HH_UA,Referer:o+"/"}}
-async request(u,r){const h={Referer:r||this.getBaseUrl()+"/"};try{return await this.client.get(u,h)}catch(_){return this.client.get(u,{...h,"User-Agent":HH_UA})}}
+async request(u,r){const h={Referer:r||this.getBaseUrl()+"/"};try{return await this.client.get(u,h)}catch(_){if(/timeout|timed out/i.test(String((_&&_.message)||_)))throw _;return this.client.get(u,{...h,"User-Agent":HH_UA})}}
 async adopt(u){if(!site(u))return false;const r=await this.request(u+"/home",u+"/");if(Number(r.statusCode)!==200||!String(r.body).includes("/detail/"))return false;this._site=u;this.save("auto_domain",u);this._cache?.clear();return true}
 async discover(){if(this.pref("auto","true")==="false"||Date.now()-Number(this.pref("discover_at","0"))<60000)return false;this.save("discover_at",Date.now());const c=[];try{const r=await this.client.get("https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json",{}),u=String(JSON.parse(String(r.body||"{}")).domains?.hoohootv?.baseUrl||"").replace(/\/+$/,"");if(site(u))c.push(u)}catch(_){}try{const r=await this.request("https://telegra.ph/%ED%9B%84%ED%9B%84%ED%8B%B0%EB%B9%84-%EC%B5%9C%EC%8B%A0-%EC%A3%BC%EC%86%8C-09-03");for(const u of String(r.body||"").match(/https:\/\/[a-z]{2}\.hoohootv\d+\.xyz/gi)||[])c.push(u.toLowerCase())}catch(_){}for(const u of [...new Set(c)].slice(0,4))if(u!==this.getBaseUrl()&&await this.adopt(u)){if(this.pref("domain").trim())this.save("domain",u);return true}return false}
-async html(p,page=1){let r;const U=this.getBaseUrl()+String(p).replace(/[^\x00-\x7f]+/g,encodeURIComponent);if(this.gateOn()){const g0=await this.gatePage(U,true);if(g0.html)return g0.html}try{r=await this.request(U)}catch(_){const em=String((_&&_.message)||_);if(/redirect/i.test(em)){this.save("gate_at",Date.now());const g=await this.gatePage(U);if(g.html)return g.html;throw Error("후후티비 작품 화면을 받지 못했어요(사이트가 다른 주소로 계속 넘김). 웹뷰로 이 작품을 한 번 연 뒤 다시 불러오세요. [넘김 "+g.hops.join(" → ").substring(0,110)+"]")}if(await this.discover())return this.html(p,page);throw Error("후후티비 연결 실패. 현재 주소를 확인해 주세요. ["+em.replace(/\s+/g," ").substring(0,90)+"]")}let s=Number(r.statusCode),b=String(r.body||"");if(s===451)throw Error("HTTP 451: 접근이 제한되었습니다.");if(secIs(s,b)){const w=await secPass(U,15000);if(w)return w;try{const r2=await this.request(U);s=Number(r2.statusCode);b=String(r2.body||"")}catch(_){}if(secIs(s,b))throw Error(secKind(s,b)+"을 자동으로 마치지 못했어요. 오른쪽 위 지구본(웹뷰)으로 한 번 열었다 닫은 뒤 다시 불러오세요. [목록·작품 · HTTP "+s+" · "+U.replace(/^https?:\/\//,"").split("?")[0].substring(0,50)+"]")}if(s===404&&page>1)return "";if(s>=500&&await this.discover())return this.html(p,page);if(s!==200)throw Error("후후티비 HTTP "+s);return b}
+async html(p,page=1){let r;const U=this.getBaseUrl()+String(p).replace(/[^\x00-\x7f]+/g,encodeURIComponent);if(this.gateOn()){const g0=await this.gatePage(U,true);if(g0.html)return g0.html}try{r=await this.request(U)}catch(_){const em=String((_&&_.message)||_);if(/timeout|timed out/i.test(em))throw Error(AUTH_SLOW+" [목록·작품 · "+U.replace(/^https?:\/\//,"").split("?")[0].substring(0,50)+"]");if(/redirect/i.test(em)){this.save("gate_at",Date.now());const g=await this.gatePage(U);if(g.html)return g.html;throw Error("후후티비 작품 화면을 받지 못했어요(사이트가 다른 주소로 계속 넘김). 웹뷰로 이 작품을 한 번 연 뒤 다시 불러오세요. [넘김 "+g.hops.join(" → ").substring(0,110)+"]")}if(await this.discover())return this.html(p,page);throw Error("후후티비 연결 실패. 현재 주소를 확인해 주세요. ["+em.replace(/\s+/g," ").substring(0,90)+"]")}let s=Number(r.statusCode),b=String(r.body||"");if(s===451)throw Error("HTTP 451: 접근이 제한되었습니다.");if(secIs(s,b)){const w=await secPass(U,15000);if(w)return w;try{const r2=await this.request(U);s=Number(r2.statusCode);b=String(r2.body||"")}catch(_){}if(secIs(s,b))throw Error(secKind(s,b)+"을 자동으로 마치지 못했어요. 오른쪽 위 지구본(웹뷰)으로 한 번 열었다 닫은 뒤 다시 불러오세요. [목록·작품 · HTTP "+s+" · "+U.replace(/^https?:\/\//,"").split("?")[0].substring(0,50)+"]")}if(s===404&&page>1)return "";if(s>=500&&await this.discover())return this.html(p,page);if(s!==200)throw Error("후후티비 HTTP "+s);return b}
 cards(h){const out=[],seen=new Set(),hit=this.cards0(h,out,seen);if(out.length)return out;for(const a of new Document(h).select("a[href*='/detail/']")){const i=first(a,"img");if(!i)continue;let link;try{link=detail(attr(a,"href"))}catch(_){continue}const name=attr(i,"alt")||attr(a,"title");if(!name||seen.has(link))continue;seen.add(link);out.push({name,link,imageUrl:absolute(this.getBaseUrl()+"/",attr(i,"data-src")||attr(i,"src"))})}return out}
 cards0(h,out,seen){for(const box of new Document(h).select("li")){const a=first(box,"a.thumb[href*='/detail/']")||first(box,"a[href*='/detail/']"),i=first(a,"img");if(!a||!i)continue;let link;try{link=detail(attr(a,"href"))}catch(_){continue}const name=text(first(box,".subject a"))||attr(i,"alt")||attr(a,"title");if(!name||seen.has(link))continue;seen.add(link);out.push({name,link,imageUrl:absolute(this.getBaseUrl()+"/",attr(i,"data-src")||attr(i,"src"))})}return out}
 async listing(p,n){if(!Number.isSafeInteger(n)||n<1)throw Error("목록 페이지 오류");const c=this._cache||(this._cache=new Map()),k=p+"|"+n,h=c.get(k);if(h&&Date.now()-h.t<300000)return h.v;const b=await this.html(p+(p.includes("?")?"&":"?")+"page="+n,n),list=this.cards(b),v={list,hasNextPage:list.length>0&&[...b.matchAll(/[?&](?:amp;)?page=(\d+)/g)].some(m=>+m[1]>n)};if(list.length){c.set(k,{t:Date.now(),v});if(c.size>20)c.delete(c.keys().next().value)}return v}
@@ -936,3 +936,54 @@ DefaultExtension.prototype.gatePage = async function (U, quick) {
     } else hops.push("웹뷰 없음");
     return { html: "", hops };
 };
+// ── 인증 알림 (2026-11-30, 사용자 "인증 유지 시간을 늘릴 수 없으면 빨리 알려 주기"): 인증(보안 확인) 화면을 본 때·지나간 때를 기록해
+// 필터에 "🛡 마지막 인증 HH:mm · 보통 약 N분 유지 → HH:mm쯤 다시 필요" 를 보여 줌. 유지 시간은 사이트가 정해 늘릴 수 없음.
+function authKit(get, set) {
+    const hm = (t) => { const d = new Date(Number(t) + 9 * 3600000), p = (n) => String(n).padStart(2, "0"); return p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()); };
+    const kept = () => { try { const a = JSON.parse(get("kept", "[]")); return Array.isArray(a) ? a.filter((x) => x > 0) : []; } catch (e) { return []; } };
+    return {
+        mark(need) {
+            const now = Date.now(), wait = get("wait", "") === "1";
+            if (need) {
+                if (wait) return;
+                const pass = Number(get("pass_at", "0")) || 0;
+                if (pass) { const a = kept(); a.push(Math.max(1, Math.round((now - pass) / 60000))); set("kept", JSON.stringify(a.slice(-5))); }
+                set("wait", "1"); set("need_at", String(now));
+            } else if (wait) { set("wait", "0"); set("pass_at", String(now)); }
+        },
+        line() {
+            const a = kept().sort((x, y) => x - y), med = a.length ? a[Math.floor(a.length / 2)] : 0;
+            const keep = med ? " · 보통 약 " + (med >= 120 ? Math.round(med / 60) + "시간" : med + "분") + " 유지" : "";
+            if (get("wait", "") === "1") return "🛡 인증 필요 (" + hm(get("need_at", "0")) + "부터) — 오른쪽 위 지구본(웹뷰)으로 통과한 뒤 다시" + keep;
+            const pass = Number(get("pass_at", "0")) || 0;
+            if (!pass) return "";
+            return "🛡 마지막 인증 " + hm(pass) + (med ? keep + " → " + hm(pass + med * 60000) + "쯤 다시 필요" : " · 유지 시간 재는 중");
+        },
+    };
+}
+function authInsert(list, line) {
+    if (!line || !Array.isArray(list)) return list;
+    let i = list.findIndex((f) => f && f.type_name === "HeaderFilter" && /^📝/.test(String(f.name || "")));
+    if (i < 0) i = list.findIndex((f) => f && f.type_name === "HeaderFilter" && /^📡/.test(String(f.name || "")));
+    const out = list.slice();
+    out.splice(i + 1, 0, { type_name: "HeaderFilter", name: line });
+    return out;
+}
+const AUTH_SLOW = "응답이 6초 넘게 없어요 — 사이트가 인증(보안 확인)을 기다리거나 느린 것 같아요. 오른쪽 위 지구본(웹뷰)으로 한 번 열어 확인한 뒤 다시 불러오세요.";
+(function () {
+    const ext = DefaultExtension.prototype;
+    const A = authKit((k, d) => ext.pref.call(ext, "auth_" + k, d), (k, v) => ext.save.call(ext, "auth_" + k, v));
+    const html = ext.html;
+    ext.html = async function (p, page) {
+        try {
+            const b = await html.call(this, p, page);
+            if (String(b || "").length > 2000) A.mark(false);
+            return b;
+        } catch (e) {
+            { const m = String((e && e.message) || e); if (!/6초 넘게/.test(m) && /보안 확인|인증/.test(m)) A.mark(true); }
+            throw e;
+        }
+    };
+    const filters = ext.getFilterList;
+    ext.getFilterList = function () { return authInsert(filters.call(this), A.line()); };
+})();

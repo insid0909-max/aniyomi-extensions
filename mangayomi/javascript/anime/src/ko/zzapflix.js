@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.7",
+    "version": "0.1.8",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/zzapflix.js"
@@ -92,10 +92,13 @@ class DefaultExtension extends MProvider {
             try {
                 const h = zzSiteHeaders(this.getHeaders(url));
                 h["Referer"] = i >= 1 ? SITE + START : (referer || SITE + "/");
-                res = await this.client.get(url, h);
+                // 0.1.8: 첫 요청은 6초만 기다림 — 답이 없으면 인증 대기·느림으로 보고 바로 안내(전엔 20초씩 여러 번)
+                res = i === 0 ? await Promise.race([this.client.get(url, h), new Promise((ok) => setTimeout(() => ok("__slow__"), 6000))]) : await this.client.get(url, h);
+                if (res === "__slow__") throw new Error(`${AUTH_SLOW} [${stage} · ${this.shape(url)}]`);
                 err = "";
                 codes.push(res.statusCode + "/" + String(res.body || "").length);
             } catch (e) {
+                if (/6초 넘게/.test(String((e && e.message) || e))) throw e;
                 res = null;
                 if (!ZZ_UA_ON) ZZ_UA_ON = true; // 연결 오류: 다음부터 UA 넣어 다시
                 codes.push("x");
@@ -1023,4 +1026,55 @@ async function zzListRetry(ext, run) {
             { key: "zzap_quality", listPreference: { title: "선호 화질", summary: "영상이 여러 화질을 제공할 때 이 화질을 먼저 재생합니다. 없으면 원래 순서.", valueIndex: 0, entries: QUALITY_CHOICES, entryValues: QUALITY_CHOICES } },
         ]);
     };
+})();
+// ── 인증 알림 (2026-11-30, 사용자 "인증 유지 시간을 늘릴 수 없으면 빨리 알려 주기"): 인증(보안 확인) 화면을 본 때·지나간 때를 기록해
+// 필터에 "🛡 마지막 인증 HH:mm · 보통 약 N분 유지 → HH:mm쯤 다시 필요" 를 보여 줌. 유지 시간은 사이트가 정해 늘릴 수 없음.
+function authKit(get, set) {
+    const hm = (t) => { const d = new Date(Number(t) + 9 * 3600000), p = (n) => String(n).padStart(2, "0"); return p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()); };
+    const kept = () => { try { const a = JSON.parse(get("kept", "[]")); return Array.isArray(a) ? a.filter((x) => x > 0) : []; } catch (e) { return []; } };
+    return {
+        mark(need) {
+            const now = Date.now(), wait = get("wait", "") === "1";
+            if (need) {
+                if (wait) return;
+                const pass = Number(get("pass_at", "0")) || 0;
+                if (pass) { const a = kept(); a.push(Math.max(1, Math.round((now - pass) / 60000))); set("kept", JSON.stringify(a.slice(-5))); }
+                set("wait", "1"); set("need_at", String(now));
+            } else if (wait) { set("wait", "0"); set("pass_at", String(now)); }
+        },
+        line() {
+            const a = kept().sort((x, y) => x - y), med = a.length ? a[Math.floor(a.length / 2)] : 0;
+            const keep = med ? " · 보통 약 " + (med >= 120 ? Math.round(med / 60) + "시간" : med + "분") + " 유지" : "";
+            if (get("wait", "") === "1") return "🛡 인증 필요 (" + hm(get("need_at", "0")) + "부터) — 오른쪽 위 지구본(웹뷰)으로 통과한 뒤 다시" + keep;
+            const pass = Number(get("pass_at", "0")) || 0;
+            if (!pass) return "";
+            return "🛡 마지막 인증 " + hm(pass) + (med ? keep + " → " + hm(pass + med * 60000) + "쯤 다시 필요" : " · 유지 시간 재는 중");
+        },
+    };
+}
+function authInsert(list, line) {
+    if (!line || !Array.isArray(list)) return list;
+    let i = list.findIndex((f) => f && f.type_name === "HeaderFilter" && /^📝/.test(String(f.name || "")));
+    if (i < 0) i = list.findIndex((f) => f && f.type_name === "HeaderFilter" && /^📡/.test(String(f.name || "")));
+    const out = list.slice();
+    out.splice(i + 1, 0, { type_name: "HeaderFilter", name: line });
+    return out;
+}
+const AUTH_SLOW = "응답이 6초 넘게 없어요 — 사이트가 인증(보안 확인)을 기다리거나 느린 것 같아요. 오른쪽 위 지구본(웹뷰)으로 한 번 열어 확인한 뒤 다시 불러오세요.";
+(function () {
+    const ext = DefaultExtension.prototype;
+    const A = authKit((k, d) => zzGet("zzap_auth_" + k, d), (k, v) => zzSet("zzap_auth_" + k, v));
+    const page = ext.page;
+    ext.page = async function (url, stage, referer) {
+        try {
+            const b = await page.call(this, url, stage, referer);
+            if (String(b || "").length > 2000) A.mark(false);
+            return b;
+        } catch (e) {
+            { const m = String((e && e.message) || e); if (!/6초 넘게/.test(m) && /보안 확인|인증/.test(m)) A.mark(true); }
+            throw e;
+        }
+    };
+    const filters = ext.getFilterList;
+    ext.getFilterList = function () { return authInsert(filters.call(this), A.line()); };
 })();
