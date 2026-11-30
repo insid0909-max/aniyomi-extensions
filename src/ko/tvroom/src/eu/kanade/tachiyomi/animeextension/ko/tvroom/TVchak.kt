@@ -332,8 +332,34 @@ class TVchak : AnimeHttpSource(), ConfigurableAnimeSource {
     override fun latestUpdatesParse(response: Response): AnimesPage = parseList(response.asDoc())
 
     // 검색 띄어쓰기: 결과가 없으면 띄어쓰기 뺀 검색어 등으로 다시 찾음(SearchSpacing)
-    override fun fetchSearchAnime(page: Int, query: String, filters: AnimeFilterList): Observable<AnimesPage> =
-        SearchSpacing.wrap(page, query) { q, p -> super.fetchSearchAnime(p, q, filters) }
+    // 검색창에 사이트 주소(https:// 없어도)를 붙여 넣으면 진짜 티비착 화면인지 확인 후 직접 넣은 주소로 바로 적용
+    // (주소만이면 인기 목록, 작품 주소면 그 작품) — 망가요미판과 같게 (2026-11-30)
+    override fun fetchSearchAnime(page: Int, query: String, filters: AnimeFilterList): Observable<AnimesPage> {
+        val pasted = PASTE_HOST_REGEX.find(query.trim())?.groupValues?.get(1)?.lowercase()
+        // 주소만 붙여 넣어 인기 목록을 보여 준 뒤 다음 쪽도 인기 목록으로
+        if (pasted != null && page > 1 && query.trim().replace(Regex("^(?:https?://)?[^/]+"), "").trim('/').isEmpty()) return fetchPopularAnime(page)
+        if (pasted != null && page == 1) {
+            return Observable.fromCallable { pastedReal(pasted) }.flatMap<AnimesPage> { real ->
+                if (real != null) prefs()?.edit()?.putString(PREF_DOMAIN_KEY, "https://$real")?.apply()
+                val rest = query.trim().replace(Regex("^(?:https?://)?[^/]+"), "").trim('/')
+                when {
+                    real == null -> Observable.error<AnimesPage>(Exception("티비착 화면을 확인하지 못했어요: $pasted · 웹뷰(지구본)로 한 번 열어 본 뒤 다시 붙여 넣어 주세요"))
+                    rest.isEmpty() -> fetchPopularAnime(1)
+                    else -> super.fetchSearchAnime(page, query, filters)
+                }
+            }
+        }
+        return SearchSpacing.wrap(page, query) { q, p -> super.fetchSearchAnime(p, q, filters) }
+    }
+
+    /** 붙여 넣은 주소가 진짜 티비착면 최종 주소 이름, 아니면 null (앱 보안 확인 처리를 거치는 이 소스의 통신으로) */
+    private fun pastedReal(host: String): String? = runCatching {
+        client.newCall(GET("https://$host/", headers)).execute().use { res ->
+            val fh = res.request.url.host
+            val body = if (res.code == 200) res.peekBody(800_000).string() else ""
+            if (HOST_REGEX.matches(fh) && body.contains(SITE_MARKER) && body.contains("/vod/detail/")) fh else null
+        }
+    }.getOrNull()
 
     override fun searchAnimeRequest(page: Int, query: String, filters: AnimeFilterList): Request {
         // 사이트 작품 주소를 붙여 넣으면 그 작품을 바로 보여 줌 (주소 번호가 달라도 됨)
@@ -860,6 +886,7 @@ class TVchak : AnimeHttpSource(), ConfigurableAnimeSource {
 
     companion object {
         private const val PREF_DOMAIN_KEY = "pref_domain_key"
+        private val PASTE_HOST_REGEX = Regex("""^(?:https?://)?(tvchak\d+\.com|tvchak\.life)(?:[/?#]|$)""", RegexOption.IGNORE_CASE)
         private const val PREF_AUTO_DOMAIN = "pref_auto_domain"
         private const val PREF_OTHER_SERVERS = "pref_other_servers"
         private const val DEFAULT_BASE_URL = "https://tvchak208.com"
@@ -891,7 +918,7 @@ class TVchak : AnimeHttpSource(), ConfigurableAnimeSource {
         private const val AIR_TTL_MS = 6 * 3_600_000L
         private const val ENDED_TTL_MS = 7 * 86_400_000L
         private const val RATE_GAP_MS = 350L
-        private val URL_ID_REGEX = Regex("""^https?://(?:tvchak\d+\.com|tvchak\.life)(?:/.*?)?/vod/(?:detail|play)/id/(\d+)""")
+        private val URL_ID_REGEX = Regex("""^(?:https?://)?(?:tvchak\d+\.com|tvchak\.life)(?:/.*?)?/vod/(?:detail|play)/id/(\d+)""")
         private val ID_REGEX = Regex("""/id/(\d+)""")
         private val MOVIE_LIST_REGEX = Regex("""/vod/(?:show|type)/id/1[/.]""")
         private val YEAR_REGEX = Regex("""^(?:19|20)\d{2}$""")
