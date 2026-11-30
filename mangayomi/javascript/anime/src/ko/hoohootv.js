@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.10",
+    "version": "0.2.11",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -986,4 +986,34 @@ const AUTH_SLOW = "응답이 6초 넘게 없어요 — 사이트가 인증(보�
     };
     const filters = ext.getFilterList;
     ext.getFilterList = function () { return authInsert(filters.call(this), A.line()); };
+})();
+// ── 요청 줄이기 (0.2.11, 2026-11-30 사용자 "1 2 진행" — 짧은 시간에 요청이 많으면 사이트 인증이 더 자주 뜸):
+// ① 받은 화면을 잠시 기억(목록·검색·첫 화면 5분, 작품 3분) — 같은 화면을 다시 열거나 표지 찾기가 작품·검색·첫 화면을 또 받을 때 사이트에 다시 묻지 않음.
+//    재생용 회차 화면(season·episode 가 붙은 주소)은 매번 새로 받음. ② 사이트 요청 사이 0.35초 간격.
+(function () {
+    const ext = DefaultExtension.prototype;
+    const PAGES = new Map();
+    const html = ext.html;
+    ext.html = async function (p, page) {
+        const path = String(p || "");
+        if (/[?&](?:season|episode)=/i.test(path)) return html.apply(this, arguments);
+        const key = this.getBaseUrl() + path + "|" + (page || 1), ttl = /\/detail\//.test(path) ? 180000 : 300000, hit = PAGES.get(key);
+        if (hit && Date.now() - hit.at < ttl) return hit.body;
+        const body = await html.apply(this, arguments);
+        if (typeof body === "string" && body.length > 2000) {
+            PAGES.set(key, { at: Date.now(), body });
+            if (PAGES.size > 40) PAGES.delete(PAGES.keys().next().value);
+        }
+        return body;
+    };
+    let last = 0;
+    const request = ext.request;
+    ext.request = async function (u) {
+        if (/hoohootv\d+\./i.test(String(u || ""))) {
+            const wait = last + 350 - Date.now();
+            if (wait > 0) await new Promise((ok) => setTimeout(ok, wait));
+            last = Date.now();
+        }
+        return request.apply(this, arguments);
+    };
 })();
