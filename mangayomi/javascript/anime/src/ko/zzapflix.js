@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.8",
+    "version": "0.1.9",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/zzapflix.js"
@@ -746,9 +746,11 @@ async function zzIsSite(client, origin) {
     }
 }
 // 0.1.6: 보안 확인 화면이 아닌 진짜 화면인지 (짭플릭스 화면은 링크가 많고 AWS 확인 글자가 없음)
+// 0.1.9: 진짜 화면은 짭플릭스 고유 표시로 알아봄 — AWS 사이트는 정상 화면에도 감시 스크립트(AwsWafIntegration·captcha 글자)를 넣어,
+// 그 글자로 판단하면 이미 통과한 화면도 "아직 확인 중"으로 보고 15초씩 기다렸음(웹뷰 직접 다녀오면 바로 뜨던 원인). 확인 화면 표시는 gokuProps.
 function zzRealPage(h) {
     const s = String(h || "");
-    return s.length > 3000 && /<a\s/i.test(s) && !/awswaf|AwsWafIntegration|challenge-container|captcha/i.test(s);
+    return s.length > 3000 && /episode-content-item|share-title|vodview\.php|vodlist\.php/i.test(s) && !/gokuProps/.test(s);
 }
 // 숨은 웹뷰에서 사이트 보안 확인을 끝내고 진짜 화면 글을 받아 옴(티비착 viaWebview 와 같은 방식, 앱 웹뷰 그대로)
 // 0.1.7: 사이트 요청 사이 0.35초 간격(티비착 siteWait 와 같음) · 방화벽 막힘 화면 알아보기(보안 확인 화면과 다름 — 웹뷰로도 못 넘김)
@@ -765,7 +767,7 @@ function zzHardBlock(res) {
 }
 async function zzViaWebview(url, waitMs) {
     if (typeof evaluateJavascriptViaWebview !== "function") return null;
-    const script = "(function(){var done=false;function ok(h){return h&&h.length>3000&&/<a\\s/i.test(h)&&!/awswaf|AwsWafIntegration|challenge-container|captcha/i.test(h);}" +
+    const script = "(function(){var done=false;function ok(h){return h&&h.length>3000&&/episode-content-item|share-title|vodview\\.php|vodlist\\.php/i.test(h)&&!/gokuProps/.test(h);}" +
         "function send(h){if(done)return;done=true;window.flutter_inappwebview.callHandler('setResponse',h);}" +
         "function f(){var h=document.documentElement.outerHTML;if(ok(h)){send(h);return true;}return false;}" +
         "if(f())return;var n=0;var t=setInterval(function(){if(done||f()){clearInterval(t);return;}n++;" +
@@ -773,7 +775,7 @@ async function zzViaWebview(url, waitMs) {
         ".then(function(h){if(ok(h)){clearInterval(t);send(h);}}).catch(function(){});}},300);})();";
     try {
         const timeout = new Promise((r) => setTimeout(() => r(null), waitMs || 15000));
-        const res = await Promise.race([evaluateJavascriptViaWebview(url, {}, [script]), timeout]);
+        const res = await Promise.race([evaluateJavascriptViaWebview(url, {}, [script], Math.ceil((waitMs || 15000) / 1000)), timeout]);
         return res ? String(res) : null;
     } catch (e) {
         return null;
