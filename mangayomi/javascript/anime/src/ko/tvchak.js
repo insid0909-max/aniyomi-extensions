@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": true,
-    "version": "0.1.60",
+    "version": "0.1.61",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/tvchak.js"
@@ -1599,3 +1599,76 @@ const AUTH_SLOW_UNUSED = "응답이 6초 넘게 없어요 — 사이트가 인�
         return authInsert(list, line);
     };
 })();
+// ── 앱을 꺼도 남는 기억 (2026-11-30 사용자 "앱 킬하면 다시 요청하지 않도록"): 다 읽은 목록(5분)·작품(3분) 결과를 휴대폰 저장 칸에 작게 저장 →
+// 앱을 껐다 켜도 그 안이면 사이트에 다시 묻지 않음(요청이 줄어 보안 확인이 덜 뜸). 화면 글 전체가 아니라 결과만, 한 개 60KB·최대 15개, 재생 주소는 저장 안 함.
+// 탭 규칙을 저장·복원하면 목록 기억을 비움.
+(function (PFX) {
+    const ext = DefaultExtension.prototype;
+    const sp = () => { try { return new SharedPreferences(); } catch (e) { return null; } };
+    const h32 = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+    const idx = () => { try { const a = JSON.parse((sp() && sp().getString(PFX + "keep_idx", "[]")) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+    const get = (key, ttl) => {
+        try {
+            const raw = sp() && sp().getString(PFX + "keep_" + h32(key), "");
+            if (!raw) return null;
+            const e = JSON.parse(raw);
+            return e && e.k === key && Date.now() - e.t < ttl ? e.v : null;
+        } catch (e) { return null; }
+    };
+    const put = (key, v, kind) => {
+        try {
+            const p = sp(); if (!p) return;
+            const raw = JSON.stringify({ k: key, t: Date.now(), kind, v });
+            if (raw.length > 60000) return;
+            const id = h32(key);
+            p.setString(PFX + "keep_" + id, raw);
+            const a = idx().filter((x) => x && x.id !== id);
+            a.push({ id, kind });
+            while (a.length > 15) { const old = a.shift(); p.setString(PFX + "keep_" + old.id, ""); }
+            p.setString(PFX + "keep_idx", JSON.stringify(a));
+        } catch (e) { /* 저장 못 해도 동작엔 영향 없음 */ }
+    };
+    const clearLists = () => {
+        try {
+            const p = sp(); if (!p) return;
+            const a = idx();
+            for (const x of a) if (x.kind === "list") p.setString(PFX + "keep_" + x.id, "");
+            p.setString(PFX + "keep_idx", JSON.stringify(a.filter((x) => x.kind !== "list")));
+        } catch (e) { /* 넘어감 */ }
+    };
+    const base = (self) => { try { return String(self.getBaseUrl ? self.getBaseUrl() : self.baseUrl || ""); } catch (e) { return ""; } };
+    const wrapList = (name) => {
+        const fn = ext[name];
+        if (typeof fn !== "function") return;
+        ext[name] = async function (page) {
+            const key = name + "|" + base(this) + "|" + page;
+            const hit = get(key, 300000);
+            if (hit) return hit;
+            const r = await fn.apply(this, arguments);
+            if (r && Array.isArray(r.list) && r.list.length) put(key, r, "list");
+            return r;
+        };
+    };
+    wrapList("getPopular");
+    wrapList("getLatestUpdates");
+    const detail = ext.getDetail;
+    if (typeof detail === "function") {
+        ext.getDetail = async function (url) {
+            const key = "detail|" + base(this) + "|" + String(url);
+            const hit = get(key, 180000);
+            if (hit) return hit;
+            const d = await detail.apply(this, arguments);
+            if (d && ((Array.isArray(d.chapters) && d.chapters.length) || (Array.isArray(d.episodes) && d.episodes.length))) put(key, d, "detail");
+            return d;
+        };
+    }
+    const search = ext.search;
+    if (typeof search === "function") {
+        ext.search = function (q, page, filters) {
+            try {
+                if ((filters || []).some((f) => f && /탭 규칙|탭에 저장|규칙/.test(String(f.name || "")) && Number(f.state) > 0)) clearLists();
+            } catch (e) { /* 넘어감 */ }
+            return search.apply(this, arguments);
+        };
+    }
+})("tvchak_");
