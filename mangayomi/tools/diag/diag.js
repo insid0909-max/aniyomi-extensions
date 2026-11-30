@@ -6,6 +6,8 @@
 //   node diag.js tasks                     기다리는 일
 //   node diag.js result 번호 [파일]        받아 온 결과 (본문은 파일로)
 //   node diag.js cancel 번호               맡긴 일 취소
+//   node diag.js watch 주소목록키 확장키 주소 표시글자   휴대폰 감시 일 바로 맡기기 (원래는 서버가 매일 06:17 에 맡김)
+//   node diag.js sum                       휴대폰 감시 요약(공개 입구 /s)
 //   node diag.js on|off                    전체 켜기·끄기
 const fs = require("fs"), path = require("path");
 const T = process.env.CLOUDFLARE_API_TOKEN;
@@ -43,10 +45,18 @@ const kst = (t) => new Date(t + 9 * 3600e3).toISOString().slice(5, 16).replace("
     const body = r.b || ""; delete r.b;
     console.log(JSON.stringify({ ...r, 받은때: kst(r.t), 본문길이: body.length }, null, 1));
     if (b) { fs.writeFileSync(b, body); console.log("본문 →", b); } else console.log(body.slice(0, 1500));
+  } else if (cmd === "watch") {
+    // 예약 실행(매일 06:17)을 기다리지 않고 휴대폰 감시 일을 바로 맡김: watch 주소목록키 확장키 주소 표시글자(정규식)
+    const id = [...crypto.getRandomValues(new Uint8Array(6))].map((x) => x.toString(16).padStart(2, "0")).join("");
+    await put(c, `t:${b}:${id}`, JSON.stringify({ url: c2, h: {} }), 3 * 86400);
+    await put(c, `w:${id}`, JSON.stringify({ dk: a, k: b, path: "", mark: process.argv[6] || ".", base: c2, at: Date.now() }), 3 * 86400);
+    console.log("감시 맡김", id);
+  } else if (cmd === "sum") {
+    console.log(JSON.stringify(await (await fetch(WURL + "/s")).json(), null, 1));
   } else if (cmd === "cancel") {
     for (const x of await keys(c, "t:")) if (x.name.endsWith(":" + a)) { await api(`${c.kv}/values/${encodeURIComponent(x.name)}`, { method: "DELETE" }); console.log("취소", x.name); }
   } else if (cmd === "on" || cmd === "off") {
     await put(c, "cfg", JSON.stringify({ on: cmd === "on" }));
     console.log("전체", cmd);
-  } else console.log("list|task|tasks|result|cancel|on|off");
+  } else console.log("list|task|tasks|result|cancel|watch|sum|on|off");
 })();
