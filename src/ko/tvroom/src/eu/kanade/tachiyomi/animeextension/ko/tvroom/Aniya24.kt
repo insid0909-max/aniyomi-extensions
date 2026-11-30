@@ -117,7 +117,8 @@ class Aniya24 : AnimeHttpSource(), ConfigurableAnimeSource {
         val type = body.contentType()
         val bytes = body.bytes()
         val text = String(bytes, Charsets.UTF_8)
-        if (bytes.isNotEmpty() && !text.contains("challenge-platform")) {
+        // 정상 화면에도 Cloudflare 감시 스크립트(/cdn-cgi/challenge-platform/scripts/…)가 들어 있어 그 글자로 거르면 목록을 기억하지 못함 → 진짜 확인 화면 표시로만
+        if (bytes.isNotEmpty() && !CF_PAGE.containsMatchIn(text)) {
             if (listCache.size > 40) listCache.clear()
             listCache[key] = Triple(now, type?.toString(), bytes)
         }
@@ -531,6 +532,7 @@ class Aniya24 : AnimeHttpSource(), ConfigurableAnimeSource {
     }
 
     companion object {
+        private val CF_PAGE = Regex("""<title>\s*Just a moment|cf-chl|cf_chl_opt""", RegexOption.IGNORE_CASE)
         private const val PREF_DOMAIN_KEY = "pref_domain_key"
         private const val DEFAULT_BASE_URL = "https://www.aniya24.com"
         private const val PLAYER_ORIGIN = "https://iframe.mediadelivery.net"
