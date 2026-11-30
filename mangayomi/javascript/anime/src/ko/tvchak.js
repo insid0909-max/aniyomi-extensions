@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": true,
-    "version": "0.1.59",
+    "version": "0.1.60",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/tvchak.js"
@@ -534,10 +534,12 @@ class DefaultExtension extends MProvider {
     async getDoc(path) {
         // 목록 화면은 5분 동안 다시 받지 않음 → 나갔다 들어오거나 탭을 오가도 사이트에 다시 묻지 않아
         // 보안 확인 화면을 만날 일이 줄어듦 (통과 상태가 얼마나 가는지는 사이트가 정해서 확장이 늘릴 수 없음)
-        const listLike = !/\/vod\/(?:detail|play)\//.test(path);
+        // 0.1.60: 작품 화면도 3분 기억(요청 줄여 보안 확인 덜 뜨게, 2026-11-30) — 재생 화면(/vod/play/)은 매번 새로
+        const listLike = !/\/vod\/play\//.test(path);
+        const ttl = /\/vod\/detail\//.test(path) ? 3 * 60000 : 5 * 60000;
         const key = this.getBaseUrl() + path;
         const hit = listLike ? PAGE_CACHE[key] : null;
-        if (hit && Date.now() - hit.at < 5 * 60000) return { doc: new Document(hit.html), base: hit.base };
+        if (hit && Date.now() - hit.at < ttl) return { doc: new Document(hit.html), base: hit.base };
         const { html, base } = await this.getPage(path);
         if (listLike) {
             for (const k in PAGE_CACHE) if (Date.now() - PAGE_CACHE[k].at >= 5 * 60000) delete PAGE_CACHE[k];
@@ -1534,5 +1536,66 @@ function notesFilters(key) {
             x.name = lead && parseFloat(lead[1]) === v && !/^\s*\d+(?:\.\d+)?\s*[-.,]\s*\d/.test(plain) ? plain : `${fmt(v)}. ${plain}`;
         }
         return d;
+    };
+})();
+// ── 인증 알림 (2026-11-30, 사용자 "인증 유지 시간을 늘릴 수 없으면 빨리 알려 주기"): 인증(보안 확인) 화면을 본 때·지나간 때를 기록해
+// 필터에 "🛡 마지막 인증 HH:mm · 보통 약 N분 유지 → HH:mm쯤 다시 필요" 를 보여 줌. 유지 시간은 사이트가 정해 늘릴 수 없음.
+function authKit(get, set) {
+    const hm = (t) => { const d = new Date(Number(t) + 9 * 3600000), p = (n) => String(n).padStart(2, "0"); return p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()); };
+    const kept = () => { try { const a = JSON.parse(get("kept", "[]")); return Array.isArray(a) ? a.filter((x) => x > 0) : []; } catch (e) { return []; } };
+    return {
+        mark(need) {
+            const now = Date.now(), wait = get("wait", "") === "1";
+            if (need) {
+                if (wait) return;
+                const pass = Number(get("pass_at", "0")) || 0;
+                if (pass) { const a = kept(); a.push(Math.max(1, Math.round((now - pass) / 60000))); set("kept", JSON.stringify(a.slice(-5))); }
+                set("wait", "1"); set("need_at", String(now));
+            } else if (wait) { set("wait", "0"); set("pass_at", String(now)); }
+        },
+        line() {
+            const a = kept().sort((x, y) => x - y), med = a.length ? a[Math.floor(a.length / 2)] : 0;
+            const keep = med ? " · 보통 약 " + (med >= 120 ? Math.round(med / 60) + "시간" : med + "분") + " 유지" : "";
+            if (get("wait", "") === "1") return "🛡 인증 필요 (" + hm(get("need_at", "0")) + "부터) — 오른쪽 위 지구본(웹뷰)으로 통과한 뒤 다시" + keep;
+            const pass = Number(get("pass_at", "0")) || 0;
+            if (!pass) return "";
+            return "🛡 마지막 인증 " + hm(pass) + (med ? keep + " → " + hm(pass + med * 60000) + "쯤 다시 필요" : " · 유지 시간 재는 중");
+        },
+    };
+}
+function authInsert(list, line) {
+    if (!line || !Array.isArray(list)) return list;
+    let i = list.findIndex((f) => f && f.type_name === "HeaderFilter" && /^📝/.test(String(f.name || "")));
+    if (i < 0) i = list.findIndex((f) => f && f.type_name === "HeaderFilter" && /^📡/.test(String(f.name || "")));
+    const out = list.slice();
+    out.splice(i + 1, 0, { type_name: "HeaderFilter", name: line });
+    return out;
+}
+const AUTH_SLOW_UNUSED = "응답이 6초 넘게 없어요 — 사이트가 인증(보안 확인)을 기다리거나 느린 것 같아요. 오른쪽 위 지구본(웹뷰)으로 한 번 열어 확인한 뒤 다시 불러오세요.";
+(function () {
+    // 0.1.60: 🛡 인증 줄 — 보안 확인 화면(maccms 없는 응답)을 본 때·그 뒤 진짜 화면이 온 때를 기록
+    const ext = DefaultExtension.prototype;
+    const sp = () => new SharedPreferences();
+    const A = authKit((k, d) => { try { return String(sp().getString("tvchak_auth_" + k, d) ?? d); } catch (e) { return d; } }, (k, v) => { try { sp().setString("tvchak_auth_" + k, String(v)); } catch (e) { /* 저장 실패 */ } });
+    const getHtml = ext.getHtml;
+    ext.getHtml = async function () {
+        const r = await getHtml.apply(this, arguments);
+        const code = Number((r && r.res && r.res.statusCode) || 0), h = String((r && r.html) || "");
+        if (h.includes("maccms")) A.mark(false);
+        else if (code && code < 500 && !/\/vod\/play\//.test(String(arguments[0] || ""))) A.mark(true);
+        return r;
+    };
+    const getPage = ext.getPage;
+    ext.getPage = async function () {
+        const r = await getPage.apply(this, arguments);
+        if (r && String(r.html || "").includes("maccms")) A.mark(false);
+        return r;
+    };
+    const filters = ext.getFilterList;
+    ext.getFilterList = function () {
+        const line = A.line();
+        let list = filters.call(this);
+        if (line) list = list.filter((f) => !(f && f.type_name === "HeaderFilter" && /^🛡 Cloudflare에 막히면/.test(String(f.name || ""))));
+        return authInsert(list, line);
     };
 })();
