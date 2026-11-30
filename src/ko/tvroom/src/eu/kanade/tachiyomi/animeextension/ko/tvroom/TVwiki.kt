@@ -15,7 +15,6 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +45,7 @@ import java.util.concurrent.TimeUnit
  * (TVP_CONFIG 이면) 플레이어의 cast.php → cast-register 로 받은 재생 목록을 앱 안 중계(LocalProxy)로 재생기에 건넴
  * (망가요미판의 createHlsProxyUrl 과 같은 방식, 영상·열쇠 내용은 바꾸지 않음)
  */
-class TVwiki : AnimeHttpSource(), ConfigurableAnimeSource {
+class TVwiki : DiagSource("tvwiki"), ConfigurableAnimeSource {
 
     override val name = "티비위키"
     override val lang = "ko"
@@ -383,7 +382,7 @@ class TVwiki : AnimeHttpSource(), ConfigurableAnimeSource {
     private fun fmt(n: Float): String = if (n == n.toInt().toFloat()) n.toInt().toString() else n.toString()
 
     // ================= 영상 =================
-    override suspend fun getVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
+    override suspend fun diagVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
         val m = ITEM_URL.find(episode.url) ?: throw Exception("회차 주소가 이상해요: ${episode.url}")
         val site = baseUrl
         val pageUrl = "$site/${m.groupValues[1]}/${m.groupValues[2]}/${m.groupValues[3]}"

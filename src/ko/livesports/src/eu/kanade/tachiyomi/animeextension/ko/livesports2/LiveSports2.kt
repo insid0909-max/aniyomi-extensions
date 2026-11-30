@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.preference.EditTextPreference
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
+import eu.kanade.tachiyomi.animeextension.ko.livesports.DiagSource
 import eu.kanade.tachiyomi.animeextension.ko.livesports.ExtStatus
 import eu.kanade.tachiyomi.animeextension.ko.livesports.LiveQuality
 import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
@@ -23,7 +24,6 @@ import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import okhttp3.Headers
 import okhttp3.HttpUrl
@@ -46,7 +46,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-class LiveSports2 : AnimeHttpSource(), ConfigurableAnimeSource {
+class LiveSports2 : DiagSource("livesports2"), ConfigurableAnimeSource {
 
     override val name = "실시간스포츠2"
     override val lang = "ko"

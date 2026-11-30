@@ -20,7 +20,6 @@ import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -45,7 +44,7 @@ import java.util.concurrent.TimeUnit
  * 목록: /tv/분류, /movie/분류 (?page=N), 작품: /detail/ID/ (회차는 ?season=S&episode=E),
  * 회차 목록은 작품 페이지의 episodes-data(JSON), 영상은 플레이어(iframe) 안에서 찾고 없으면 숨은 화면(WebView)으로 찾는다.
  */
-class HoohooTV(private val kind: Int = KIND_ALL) : AnimeHttpSource(), ConfigurableAnimeSource {
+class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), ConfigurableAnimeSource {
 
     override val name = when (kind) {
         KIND_MOVIE -> "후후티비 영화"

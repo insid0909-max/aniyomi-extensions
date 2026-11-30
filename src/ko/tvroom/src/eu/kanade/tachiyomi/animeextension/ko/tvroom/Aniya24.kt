@@ -13,7 +13,6 @@ import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap
  * 회차 그림 주소(vz-….b-cdn.net/{영상ID}/thumbnail.jpg)의 영상ID → {영상ID}/playlist.m3u8 (Referer iframe.mediadelivery.net 필요, AES-128).
  * 사이트가 Cloudflare 보안 확인을 걸 때가 있음 → 웹뷰와 통과 쿠키가 맞도록 User-Agent 는 휴대폰 웹뷰의 실제 값(WebUa).
  */
-class Aniya24 : AnimeHttpSource(), ConfigurableAnimeSource {
+class Aniya24 : DiagSource("aniya24"), ConfigurableAnimeSource {
 
     override val name = "애니야24"
     override val lang = "ko"
@@ -410,7 +409,7 @@ class Aniya24 : AnimeHttpSource(), ConfigurableAnimeSource {
     }
 
     // ================= 영상 =================
-    override suspend fun getVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
+    override suspend fun diagVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
         val media = Headers.Builder()
             .set("Referer", "$PLAYER_ORIGIN/")
             .set("Origin", PLAYER_ORIGIN)

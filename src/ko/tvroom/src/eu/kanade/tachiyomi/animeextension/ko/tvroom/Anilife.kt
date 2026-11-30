@@ -21,7 +21,6 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +51,7 @@ import java.util.concurrent.TimeUnit
  * 작품(회차 포함): /api/anime/{id}?v=playback-url-v1, 재생: /api/playback/{id}/{회차} → {videoUrl, backupUrl, subtitleUrl}
  * 사이트 화면의 작품 주소는 /content/{id}
  */
-class Anilife : AnimeHttpSource(), ConfigurableAnimeSource {
+class Anilife : DiagSource("anilife"), ConfigurableAnimeSource {
 
     override val name = "애니라이프"
     override val lang = "ko"
@@ -410,7 +409,7 @@ class Anilife : AnimeHttpSource(), ConfigurableAnimeSource {
     }
 
     // ================= 영상 =================
-    override suspend fun getVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
+    override suspend fun diagVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
         val m = PLAYBACK_REGEX.find(episode.url) ?: throw Exception("잘못된 회차 주소입니다. 회차 목록을 새로고침해 주세요")
         val (animeId, key) = m.destructured
         var main = ""
