@@ -3,17 +3,17 @@
   "ohli24": {
    "ok": false,
    "msg": "a101.ohli24.net HTTP 403",
-   "checkedAt": "2026-11-30T04:31:20.210Z"
+   "checkedAt": "2026-12-01T03:02:23.440Z"
   },
   "livesports1": {
    "ok": true,
-   "msg": "목록 5개",
-   "checkedAt": "2026-11-30T04:31:20.997Z"
+   "msg": "목록 4개",
+   "checkedAt": "2026-12-01T03:02:24.073Z"
   },
   "livesports2": {
    "ok": true,
    "msg": "목록 5개",
-   "checkedAt": "2026-11-30T04:31:21.657Z"
+   "checkedAt": "2026-12-01T03:02:24.921Z"
   }
  }
 }
