@@ -36,7 +36,7 @@ const kst = (t) => new Date(t + 9 * 3600e3).toISOString().slice(5, 16).replace("
     console.log(`(${ks.length}개)`);
   } else if (cmd === "task") {
     const id = [...crypto.getRandomValues(new Uint8Array(6))].map((x) => x.toString(16).padStart(2, "0")).join("");
-    await put(c, `t:${a}:${id}`, JSON.stringify({ url: b, h: c2 ? { Referer: c2 } : {} }), 3 * 86400);
+    await put(c, `t:${a}:${id}`, JSON.stringify({ url: b, h: c2 ? (c2.trim().startsWith("{") ? JSON.parse(c2) : { Referer: c2 }) : {} }), 3 * 86400);
     console.log("맡김", id);
   } else if (cmd === "tasks") {
     for (const x of await keys(c, "t:")) console.log(x.name, await get(c, x.name));
