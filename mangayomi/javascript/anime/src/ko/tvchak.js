@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": true,
-    "version": "0.1.66",
+    "version": "0.1.67",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/tvchak.js"
@@ -1793,7 +1793,7 @@ async function webUaLearn() {
     const clean = (s) => String(s || "").replace(/\?[^\s\]\)"'<>]*/g, "?…").replace(/[A-Za-z0-9_\-]{48,}/g, "…").slice(0, 600);
     const host = (u) => (/^https?:\/\/([^/?#:]+)/i.exec(String(u || "")) || [])[1]?.toLowerCase().replace(/^www\./, "") || "";
     const fam = (h) => h.replace(/\d+/g, "").split(".").slice(-2).join(".");
-    const seen = {};
+    const seen = {}, ORIG = {};
     async function base(self) {
         try { if (typeof self.getBaseUrl === "function") return String(await self.getBaseUrl()); } catch (_) {}
         try { if (self.baseUrl) return String(self.baseUrl); } catch (_) {}
@@ -1819,6 +1819,21 @@ async function webUaLearn() {
             if (r === TO || Number(r.statusCode) !== 200) return;
             const list = (JSON.parse(r.body).tasks || []).slice(0, 1), b = host(await base(self));
             for (const t of list) {
+                // 2026-12-01: "ext:popular:1"·"ext:latest:1"·"ext:search:검색어" = 사이트 화면 대신 이 확장의 목록 기능 결과(이름·주소)를 올림
+                // (확장이 보안 확인을 웹뷰로 통과하므로 AWS·Cloudflare 사이트도 비교 가능, 최대 15초)
+                const em = /^ext:(popular|latest|search):?([\s\S]*)$/.exec(String(t.url || ""));
+                if (em) {
+                    const t1 = Date.now(); let out;
+                    try {
+                        const fn = em[1], arg = em[2];
+                        const run = fn === "search" ? ORIG.search.call(self, arg, 1, []) : fn === "latest" ? ORIG.getLatestUpdates.call(self, Number(arg) || 1) : ORIG.getPopular.call(self, Number(arg) || 1);
+                        const r = await race(run, 15000);
+                        out = r === TO ? { e: "15초 시간 초과" } : { s: 200, u: t.url, h: {}, b: JSON.stringify(((r && r.list) || []).map((x) => [x.name, x.link])) };
+                    } catch (e) { out = { e: String((e && e.message) || e).slice(0, 300) }; }
+                    out.ms = Date.now() - t1; out.a = "mg";
+                    await race(new Client().post(DIAG_URL + "/r/" + t.id + "?k=" + DIAG_KEY, { "Content-Type": "application/json" }, out), 4000);
+                    continue;
+                }
                 const h = host(t.url);
                 if (!h || !(h === b || fam(h) === fam(b))) continue;
                 const t0 = Date.now(); let out;
@@ -1841,6 +1856,7 @@ async function webUaLearn() {
     for (const [name, stage] of [["getPopular", "목록"], ["getLatestUpdates", "최신"], ["search", "검색"], ["getDetail", "작품"], ["getVideoList", "재생"]]) {
         const f = P[name];
         if (typeof f !== "function") continue;
+        ORIG[name] = f;
         P[name] = async function (...a) {
             let listP = null; const t0 = Date.now();
             if (name === "getPopular" && Number(a[0]) === 1 && Date.now() - Number(gs("t_at", "0")) > 600000) {
