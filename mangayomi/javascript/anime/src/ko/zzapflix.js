@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.16",
+    "version": "0.1.17",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/zzapflix.js"
@@ -202,6 +202,8 @@ class DefaultExtension extends MProvider {
         if (!list.length) {
             const m = `작품 카드를 못 찾았어요 [목록 · 카드 0 · ${this.shape(url)}]`;
             this.diag(m);
+            // 0.1.17: 검색 결과 0개는 오류가 아니라 빈 목록 — 검색 띄어쓰기 다시 찾기가 돌 수 있게 (진단 기록은 그대로 남김)
+            if (/\/search\.php/i.test(url)) return { list: [], hasNextPage: false };
             throw new Error(m);
         }
         return { list, hasNextPage: list.length >= (opts && opts.minNext ? opts.minNext : 8) };
