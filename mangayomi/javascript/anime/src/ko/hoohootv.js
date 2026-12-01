@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.19",
+    "version": "0.2.20",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -724,18 +724,33 @@ function hhDiag(lines) {
 (function () {
     const posters = (globalThis.__hhPosters = globalThis.__hhPosters || {});
     const bad = (u) => !u || /static\/ogimage/i.test(u);
+    // 0.2.20: 망가요미는 부를 때마다 확장을 새로 띄워 위 메모리 기억이 늘 비어 있음 → 휴대폰 저장 칸(hh_posters)에 최대 400개 기억
+    const PKEY = "hh_posters";
+    const loadP = () => { try { const o = JSON.parse(new SharedPreferences().getString(PKEY, "{}") || "{}"); return o && typeof o === "object" ? o : {}; } catch (e) { return {}; } };
+    const saveP = (add) => {
+        try {
+            const o = loadP(); let n = 0;
+            for (const k in add) { if (o[k] === add[k]) continue; delete o[k]; o[k] = add[k]; n++; }
+            if (!n) return;
+            const ks = Object.keys(o); for (let i = 0; i < ks.length - 400; i++) delete o[ks[i]];
+            new SharedPreferences().setString(PKEY, JSON.stringify(o));
+        } catch (e) { /* 저장 못 해도 동작엔 영향 없음 */ }
+    };
+    const nowHost = (self, u) => { try { return String(u).replace(/^https?:\/\/[a-z]{2}\.hoohootv\d+\.[a-z]{2,6}/i, self.getBaseUrl()); } catch (e) { return u; } };
     const cardsBase = DefaultExtension.prototype.cards;
     DefaultExtension.prototype.cards = function () {
-        const out = cardsBase.apply(this, arguments);
-        for (const c of out || []) if (c && c.link && !bad(c.imageUrl)) posters[c.link] = c.imageUrl;
+        const out = cardsBase.apply(this, arguments), add = {};
+        for (const c of out || []) if (c && c.link && !bad(c.imageUrl)) { posters[c.link] = c.imageUrl; add[c.link] = c.imageUrl; }
+        saveP(add);
         return out;
     };
     const gd = DefaultExtension.prototype.getDetail;
     DefaultExtension.prototype.getDetail = async function (url) {
         const d = await gd.apply(this, arguments);
         if (d && bad(d.imageUrl)) {
-            const known = posters[d.link] || posters[detail(url)];
-            if (known) d.imageUrl = known;
+            const stored = loadP();
+            const known = posters[d.link] || posters[detail(url)] || stored[d.link] || stored[detail(url)];
+            if (known) d.imageUrl = nowHost(this, known);
             else {
                 // 포스터 파일 이름은 /media/poster_image/<제목>_poster_image(_임의).jpg → 제목이 같은 파일만 사용
                 const norm = (t) => String(t || "").replace(/[^0-9A-Za-z\u3131-\u318e\uac00-\ud7a3]+/g, "").toLowerCase();
@@ -761,7 +776,7 @@ function hhDiag(lines) {
                     async () => pick(await this.html("/home")),
                 ];
                 for (const f of tries) {
-                    try { const u = await f(); if (u) { d.imageUrl = u; break; } } catch (e) { /* 다음 */ }
+                    try { const u = await f(); if (u) { d.imageUrl = u; saveP({ [d.link]: u }); break; } } catch (e) { /* 다음 */ }
                 }
             }
         }
@@ -826,7 +841,12 @@ const HH_GUIDE_URL = "https://telegra.ph/%ED%9B%84%ED%9B%84%ED%8B%B0%EB%B9%84-%E
         } catch (_) { /* 다음 기회 */ }
     };
     const ls = proto.listing;
-    proto.listing = async function (p, n) { if (n === 1) await this.followAll(); return ls.apply(this, arguments); };
+    // 0.2.20: 주소·내역 확인을 목록 받기와 동시에(전엔 끝난 뒤에 목록) — 기다림이 "더하기"에서 "둘 중 긴 쪽"으로
+    proto.listing = async function (p, n) {
+        if (n !== 1) return ls.apply(this, arguments);
+        const side = this.followAll().catch(() => 0);
+        try { return await ls.apply(this, arguments); } finally { await side; }
+    };
 
     // ② 필터 화면: 📡 주소 줄 + 📝 버전·내역 줄 (옛 [시험] 안내줄 대신)
     const verCmp = (a, b) => { const x = String(a || "").split(".").map((n) => parseInt(n, 10) || 0), y = String(b || "").split(".").map((n) => parseInt(n, 10) || 0); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); return 0; };
@@ -1152,8 +1172,9 @@ async function webUaLearn() {
         const fn = ext[name];
         if (typeof fn !== "function") continue;
         ext[name] = async function (page) {
-            if (Number(page) === 1) { try { await webUaLearn(); } catch (e) { /* 목록은 그대로 */ } }
-            return fn.apply(this, arguments);
+            if (Number(page) !== 1) return fn.apply(this, arguments);
+            const side = Promise.resolve().then(webUaLearn).catch(() => 0); // 0.2.20: 목록과 동시에
+            try { return await fn.apply(this, arguments); } finally { await side; }
         };
     }
 })();
