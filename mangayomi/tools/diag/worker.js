@@ -5,7 +5,6 @@ const DOMAINS = "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensi
 const WATCH = [
   { dk: "tvchak", k: "tvchak", path: "/", mark: "티비착[\\s\\S]*/vod/detail/|/vod/detail/[\\s\\S]*티비착" },
   { dk: "hoohootv", k: "hoohootv", path: "/home", mark: "/detail/" },
-  { dk: "zzap", k: "zzapflix", path: "/", mark: "episode-content-item|share-title|vodview\\.php|vodlist\\.php" },
   { dk: "anilife", k: "anilife", path: "/", mark: "애니라이프" },
   { dk: "kotbc", k: "kotbc", path: "/", mark: "sister_sites" },
   { dk: "aniweek", k: "aniweek", path: "/", mark: "sister_sites" },
