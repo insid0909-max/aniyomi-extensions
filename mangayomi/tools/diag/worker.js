@@ -40,6 +40,7 @@ const J = (o, c = 200) => new Response(JSON.stringify(o), { status: c, headers: 
 const KEY = /^[a-z0-9_]{2,24}$/;
 const cut = (s, n) => String(s ?? "").slice(0, n);
 const rnd = () => { const b = new Uint8Array(6); crypto.getRandomValues(b); return [...b].map((x) => x.toString(16).padStart(2, "0")).join(""); };
+// 하루 기록 300개(2026-12-01): 같은 계정의 티비룸 열쇠 중계 서버와 무료 KV 쓰기 한도(하루 1,000)를 함께 쓰므로 진단은 약 600번 안으로
 async function budget(env, kind, max) {
   const d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10), k = `n:${kind}:${d}`;
   const n = Number((await env.KV.get(k)) || 0);
@@ -68,7 +69,7 @@ export default {
       if (req.method === "POST" && p === "/d") {
         const j = await body(req, 4000), k = cut(j.k, 24);
         if (!KEY.test(k)) return J({ e: "key" }, 400);
-        if (!(await budget(env, "d", 3000))) return J({ e: "limit" }, 429);
+        if (!(await budget(env, "d", 300))) return J({ e: "limit" }, 429);
         const rec = { t: Date.now(), k, v: cut(j.v, 16), a: cut(j.a, 16), s: cut(j.s, 40), m: cut(j.m, 700) };
         await env.KV.put(`d:${rec.t}:${k}:${rnd()}`, JSON.stringify(rec), { expirationTtl: 14 * 86400 });
         return J({ ok: true });
