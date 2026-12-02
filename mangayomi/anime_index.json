@@ -24,7 +24,7 @@
   {
     "name": "실시간스포츠1",
     "id": 1543270635,
-    "baseUrl": "https://goodlivetv2.com",
+    "baseUrl": "https://goodlive-tv.com",
     "lang": "ko",
     "typeSource": "single",
     "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/livesports/res/mipmap-xxhdpi/tv_icon.png",
@@ -34,7 +34,7 @@
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/mangayomi/javascript/anime/src/ko/livesports1.js",
     "apiUrl": "",
-    "version": "0.1.11",
+    "version": "0.1.12",
     "isManga": false,
     "itemType": 1,
     "isFullData": false,

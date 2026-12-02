@@ -607,7 +607,7 @@ class LiveSports1 : DiagSource("livesports1"), ConfigurableAnimeSource {
         private const val PREF_START_TIME = "pref_start_time"
         private const val PREF_HIDE_ENDED = "pref_hide_ended"
 
-        private const val DEFAULT_BASE_URL = "https://goodlivetv2.com"
+        private const val DEFAULT_BASE_URL = "https://goodlive-tv.com"
         private const val DEFAULT_FRAME = "https://gltv77.r2onframe.com/cli/mobile"
         private const val DEFAULT_FRAME_ORIGIN = "https://gltv77.r2onframe.com"
         private const val THUMB_BASE = "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/thumbs"
@@ -652,7 +652,7 @@ class LiveSports1 : DiagSource("livesports1"), ConfigurableAnimeSource {
         private val DOMAIN_REGEX = Regex("""^https://(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$""")
         private val FRAME_REGEX = Regex("""^https://[A-Za-z0-9.-]+/\S*$""")
         private val NUM_HOST = Regex("""^https://(?:www\.)?([a-z]+)(\d+)\.([a-z]{2,6})$""")
-        private val PASTE_REGEX = Regex("""^(?:https?://)?((?:www\.)?[A-Za-z]+\d*\.[A-Za-z]{2,6})/?$""")
+        private val PASTE_REGEX = Regex("""^(?:https?://)?((?:www\.)?[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.[A-Za-z]{2,6})/?$""")
         private val PLAYER_IFRAME = Regex("""<iframe[^>]*id=["']player["'][^>]*>""", RegexOption.IGNORE_CASE)
         private val CLI_IFRAME = Regex("""<iframe[^>]*src=["']https://[^"']*/cli/[^"']*["'][^>]*>""", RegexOption.IGNORE_CASE)
         private val SRC_ATTR = Regex("""src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
