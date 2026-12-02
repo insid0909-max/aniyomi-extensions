@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.22",
+    "version": "0.2.23",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -1195,6 +1195,37 @@ async function webUaLearn() {
         try { g = await this.gatePage(U, true); } catch (e) { g = { html: "", hops: ["다시 받기 실패 " + String((e && e.message) || e).slice(0, 60)] }; }
         if (g.html && /episodes-data/i.test(g.html)) return g.html;
         throw Error("회차 JSON(episodes-data)이 없습니다. [받은 화면 \"" + title + "\" " + String(body || "").length + "자 · 다시 받기 넘김 " + (g.hops || []).join(" → ").slice(0, 160) + "]");
+    };
+})();
+
+// ---------- 0.2.23 (2026-12-02): 목록 카드를 글자 그대로 바로 찾기 ----------
+// 속도 기록: 목록 첫 쪽 7.0초 중 3.4초가 통신 밖 시간 — 카드 읽기가 화면의 모든 li 칸마다 앱 화면 분석기를 여러 번 불러서(망가요미는 부를 때마다
+// 확장을 새로 띄워 늘 "처음 실행", 시험 화면에서 0.6초 대 0.001초). 같은 규칙(li 칸 안 · 작품 링크 a.thumb 먼저 · 그 안 그림 · 이름은 .subject a → alt → title)을
+// 글자에서 바로 찾고, 하나도 못 찾으면 원래 방식 그대로
+(function () {
+    const P = DefaultExtension.prototype, dom = P.cards0;
+    const ent = (t) => String(t || "").replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/&#x([0-9a-f]+);/gi, (m, n) => String.fromCharCode(parseInt(n, 16)))
+        .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+    const av = (tag, name) => { const m = new RegExp("\\s" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)')", "i").exec(tag); return m ? ent(m[1] != null ? m[1] : m[2]).trim() : ""; };
+    const clean = (t) => ent(String(t || "").replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+    P.cards0 = function (h, out, seen) {
+        try {
+            const html = String(h || ""), base = this.getBaseUrl() + "/", fast = [];
+            for (const box of html.match(/<li[\s>][\s\S]*?<\/li>/gi) || []) {
+                const as = [...box.matchAll(/<a\b[^>]*>/gi)].map((m) => ({ tag: m[0], at: m.index + m[0].length })).filter((x) => /\/detail\//.test(av(x.tag, "href")));
+                const a = as.find((x) => /(^|\s)thumb(\s|$)/.test(av(x.tag, "class"))) || as[0];
+                if (!a) continue;
+                const end = box.indexOf("</a>", a.at), img = (/<img\b[^>]*>/i.exec(box.slice(a.at, end < 0 ? undefined : end)) || [])[0];
+                if (!img) continue;
+                let link; try { link = detail(av(a.tag, "href")); } catch (_) { continue; }
+                const sub = /class\s*=\s*["'][^"']*\bsubject\b[^"']*["'][^>]*>[\s\S]*?<a\b[^>]*>([\s\S]*?)<\/a>/i.exec(box);
+                const name = (sub && clean(sub[1])) || av(img, "alt") || av(a.tag, "title");
+                if (!name || seen.has(link) || fast.some((x) => x.link === link)) continue;
+                fast.push({ name, link, imageUrl: absolute(base, av(img, "data-src") || av(img, "src")) });
+            }
+            if (fast.length) { for (const x of fast) { seen.add(x.link); out.push(x); } return out; }
+        } catch (_) { /* 원래 방식으로 */ }
+        return dom.apply(this, arguments);
     };
 })();
 
