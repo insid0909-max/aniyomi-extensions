@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": true,
-    "version": "0.1.69",
+    "version": "0.1.70",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/tvchak.js"
@@ -738,10 +738,13 @@ class DefaultExtension extends MProvider {
     }
 
     async latestGuarded(page) {
-        await statusRefresh(this.client);
-        const saved = ruleRead("tvchak", false, RULE_SIZES);
-        if (saved) return this.withYears(await this.filterPage(page, saved), TYPES[saved[0]][1] === "1");
-        return this.withYears(await this.latestBase(page));
+        // 0.1.70: 업데이트 내역·버전·상태 받기(화면 줄에만 쓰는 정보)를 목록 받기와 동시에 — 속도 기록상 첫 쪽 0.6~0.9초를 먼저 기다렸음
+        const side = statusRefresh(this.client).catch(() => 0);
+        try {
+            const saved = ruleRead("tvchak", false, RULE_SIZES);
+            if (saved) return this.withYears(await this.filterPage(page, saved), TYPES[saved[0]][1] === "1");
+            return this.withYears(await this.latestBase(page));
+        } finally { await side; }
     }
 
     // 분류 없는 최신 목록 주소는 사이트에서 열리지 않아, 첫 화면(오늘의 핫업데이트 + 분류별 최신)을 쓴다
@@ -1103,10 +1106,13 @@ class DefaultExtension extends MProvider {
     }
 
     async popularGuarded(page) {
-        await statusRefresh(this.client);
-        const saved = ruleRead("tvchak", true, RULE_SIZES);
-        if (saved) return this.withYears(await this.filterPage(page, saved), TYPES[saved[0]][1] === "1");
-        return this.withYears(await this.popularBase(page));
+        // 0.1.70: 업데이트 내역·버전·상태 받기(화면 줄에만 쓰는 정보)를 목록 받기와 동시에 — 속도 기록상 첫 쪽 0.6~0.9초를 먼저 기다렸음
+        const side = statusRefresh(this.client).catch(() => 0);
+        try {
+            const saved = ruleRead("tvchak", true, RULE_SIZES);
+            if (saved) return this.withYears(await this.filterPage(page, saved), TYPES[saved[0]][1] === "1");
+            return this.withYears(await this.popularBase(page));
+        } finally { await side; }
     }
 
     async search(query, page, filters) {
