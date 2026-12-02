@@ -219,7 +219,8 @@ class LiveSports1 : DiagSource("livesports1"), ConfigurableAnimeSource {
             val o = raw.optJSONObject(i) ?: continue
             if (str(o, "actv") == "0") continue
             val urls = urlsOf(o)
-            val live = str(o, "oair") == "1" && urls.isNotEmpty()
+            // 2026-12-02: 볼 수 있는 경기 자료에 oair 칸이 없어짐 → 영상 주소가 있고 oair 가 "0" 이 아니면 방송 중
+            val live = urls.isNotEmpty() && str(o, "oair") != "0"
             if ((src == SRC_LIVE) != live) continue
             val label = sportLabel(o)
             val start = startMs(str(o, "dttm"))

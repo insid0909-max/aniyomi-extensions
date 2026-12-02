@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.12",
+    "version": "0.1.13",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/livesports1.js"
@@ -307,7 +307,8 @@ class DefaultExtension extends MProvider {
         for (const o of raw) {
             if (!o || String(o.actv) === "0") continue;
             const urls = [...new Set([o.surl, o.surl2, o.surl3].map((u) => String(u || "").trim()).filter((u) => /^https?:\/\//.test(u)))];
-            const live = String(o.oair) === "1" && urls.length > 0;
+            // 2026-12-02: 사이트 자료가 바뀌어 볼 수 있는 경기(영상 주소 있음·actv 1)에 oair 칸이 아예 없음 → 영상 주소가 있고 oair 가 "0" 이 아니면 방송 중
+            const live = urls.length > 0 && String(o.oair) !== "0";
             if ((src === SRC_LIVE) !== live) continue;
             const label = this.sportLabel(o);
             const start = this.startMs(o.dttm);
