@@ -1,14 +1,14 @@
 const mangayomiSources = [{
     "name": "실시간스포츠1",
     "lang": "ko",
-    "baseUrl": "https://goodlivetv2.com",
+    "baseUrl": "https://goodlive-tv.com",
     "apiUrl": "",
     "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/livesports/res/mipmap-xxhdpi/tv_icon.png",
     "typeSource": "single",
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.11",
+    "version": "0.1.12",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/livesports1.js"
@@ -18,7 +18,7 @@ const mangayomiSources = [{
 // 사이트의 "스포츠중계 A·B채널" 화면(/bbs/content.php?co_id=streamA) 안 iframe#player 가 중계 화면(gltv77.r2onframe.com/cli/mobile)
 // 중계 화면 글자 안에 경기 목록이 그대로 있음: window.r2onframe.data2 = '[{ssid, chcd, ctgr(종목), leag, name, dttm(세계 표준시 UTC),
 // oair(1=방송 중), surl·surl2·surl3(m3u8)}]' → 그대로 읽음 (암호 풀기 없음). 영상 서버(gltv.oncahot.com)는 해외에서 Cloudflare 가 막음
-const DEFAULT_BASE_URL = "https://goodlivetv2.com";
+const DEFAULT_BASE_URL = "https://goodlive-tv.com"; // 2026-12-02 사용자가 알려 줌(옛 goodlivetv2.com)
 const DEFAULT_FRAME = "https://gltv77.r2onframe.com/cli/mobile";
 const SITE_RE = /^https:\/\/(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 const FRAME_RE = /^https:\/\/[A-Za-z0-9.-]+\/[^\s]*$/;
@@ -406,7 +406,7 @@ class DefaultExtension extends MProvider {
     async search(query, page, filters) {
         let q = String(query || "").trim();
         // 사이트 주소(https:// 없어도)를 붙여 넣으면: 진짜 사이트면 그 주소로 바꾸고 방송 중 목록
-        const site = /^(?:https?:\/\/)?((?:www\.)?[a-z]+\d*\.[a-z]{2,6})\/?$/i.exec(q);
+        const site = /^(?:https?:\/\/)?((?:www\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.[a-z]{2,6})\/?$/i.exec(q);
         if (site && /\./.test(q) && !/\s/.test(q)) {
             const base = `https://${site[1].toLowerCase()}`;
             const frame = await this.frameFromSite(base);
@@ -588,7 +588,7 @@ class DefaultExtension extends MProvider {
                 key: "ls1_domain",
                 editTextPreference: {
                     title: "사이트 주소 직접 지정 (선택)",
-                    summary: "비워 두면 기본 주소(https://goodlivetv2.com) 또는 자동으로 찾은 주소를 사용합니다.",
+                    summary: "비워 두면 기본 주소(https://goodlive-tv.com) 또는 자동으로 찾은 주소를 사용합니다.",
                     value: "",
                     dialogTitle: "사이트 주소",
                     dialogMessage: "https:// 로 시작하는 주소 (또는 검색창에 붙여 넣기)",
