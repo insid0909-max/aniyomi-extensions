@@ -60,6 +60,11 @@ class TVroomFactory : AnimeSourceFactory {
             list.add(ErrorSource("티비위키 오류", e))
         }
         try {
+            list.add(Kotbc()) // 코티비씨 (2026-12-03, 망가요미판과 같은 규칙)
+        } catch (e: Throwable) {
+            list.add(ErrorSource("코티비씨 오류", e))
+        }
+        try {
             list.add(Aniweek()) // 애니위크 (2026-11-10, 망가요미판과 같은 규칙)
         } catch (e: Throwable) {
             list.add(ErrorSource("애니위크 오류", e))
