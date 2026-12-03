@@ -646,7 +646,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
             }
             description = listOfNotNull(head, doc.selectFirst(".overview")?.text()?.trim()?.ifEmpty { null })
                 .joinToString("\n\n").ifEmpty { null }
-            if (episodes.isEmpty() || isMovieLike(episodes)) {
+            if (episodes.isEmpty() || isMovieLike(episodes, doc)) {
                 // 영화(회차 없음 또는 "0화" 하나뿐): 다시 확인할 필요 없음
                 status = SAnime.COMPLETED
                 update_strategy = AnimeUpdateStrategy.ONLY_FETCH_ONCE
@@ -681,9 +681,23 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
 
     private class EpisodeInfo(val season: Int, val episode: String, val label: String, val date: String)
 
-    /** 영화: 사이트가 회차를 "시즌 1 · 0화" 하나로 줌(2026-11-06 스트리트 파이터) → 회차 이름 "본편"·상태 완결 */
-    private fun isMovieLike(list: List<EpisodeInfo>): Boolean =
-        list.size == 1 && list[0].episode.trim().let { it.isEmpty() || it == "0" } && epDate(list[0]) <= 0L
+    /**
+     * 영화: 사이트가 회차를 "시즌 1 · 0화" 하나로 줌(2026-11-06 스트리트 파이터) → 회차 이름 "본편"·상태 완결.
+     * 2026-12-03 폴 2: 데드포인트는 번호가 "2"로 와서 "2화"·상태 모름이었음 → 회차 하나·날짜 없음이면
+     * 번호가 0·빈 값이거나, 장르 링크가 영화 목록(/movie/)이거나(추정 — 해외에선 사이트가 막혀 화면 모양 미확인),
+     * 그 번호가 제목에 들어 있으면("폴 2") 영화
+     */
+    private fun isMovieLike(list: List<EpisodeInfo>, doc: Document? = null): Boolean {
+        if (list.size != 1 || epDate(list[0]) > 0L) return false
+        val ep = list[0].episode.trim()
+        if (ep.isEmpty() || ep == "0") return true
+        if (doc == null) return false
+        if (doc.select(".share-title .datetime-hit a[href*=/movie/], a.genre[href*=/movie/]").isNotEmpty()) return true
+        val title = doc.selectFirst("meta[property=og:title]")?.attr("content")
+            ?.substringBeforeLast(" - 후후티비").orEmpty()
+            .ifEmpty { doc.selectFirst(".share-title h1")?.text().orEmpty() }
+        return Regex("""(?<![0-9])${Regex.escape(ep)}(?![0-9])""").containsMatchIn(title)
+    }
 
     // ================= 회차 =================
     override fun episodeListRequest(anime: SAnime): Request = GET(baseUrl + anime.url, h())
@@ -701,7 +715,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
                 },
             )
         }
-        if (isMovieLike(list)) {
+        if (isMovieLike(list, doc)) {
             val e = list[0]
             return listOf(
                 SEpisode.create().apply {
