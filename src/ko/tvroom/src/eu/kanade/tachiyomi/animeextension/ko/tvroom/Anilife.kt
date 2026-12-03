@@ -21,7 +21,6 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +51,7 @@ import java.util.concurrent.TimeUnit
  * 작품(회차 포함): /api/anime/{id}?v=playback-url-v1, 재생: /api/playback/{id}/{회차} → {videoUrl, backupUrl, subtitleUrl}
  * 사이트 화면의 작품 주소는 /content/{id}
  */
-class Anilife : AnimeHttpSource(), ConfigurableAnimeSource {
+class Anilife : DiagSource("anilife"), ConfigurableAnimeSource {
 
     override val name = "애니라이프"
     override val lang = "ko"
@@ -220,8 +219,34 @@ class Anilife : AnimeHttpSource(), ConfigurableAnimeSource {
     override fun latestUpdatesParse(response: Response): AnimesPage = parseList(response)
 
     // 검색 띄어쓰기: 결과가 없으면 띄어쓰기 뺀 검색어 등으로 다시 찾음(SearchSpacing)
-    override fun fetchSearchAnime(page: Int, query: String, filters: AnimeFilterList): Observable<AnimesPage> =
-        SearchSpacing.wrap(page, query) { q, p -> super.fetchSearchAnime(p, q, filters) }
+    // 검색창에 사이트 주소(https:// 없어도)를 붙여 넣으면 진짜 애니라이프 화면인지 확인 후 직접 넣은 주소로 바로 적용
+    // (주소만이면 인기 목록, 작품 주소면 그 작품) — 망가요미판과 같게 (2026-11-30)
+    override fun fetchSearchAnime(page: Int, query: String, filters: AnimeFilterList): Observable<AnimesPage> {
+        val pasted = PASTE_HOST_REGEX.find(query.trim())?.groupValues?.get(1)?.lowercase()
+        // 주소만 붙여 넣어 인기 목록을 보여 준 뒤 다음 쪽도 인기 목록으로
+        if (pasted != null && page > 1 && query.trim().replace(Regex("^(?:https?://)?[^/]+"), "").trim('/').isEmpty()) return fetchPopularAnime(page)
+        if (pasted != null && page == 1) {
+            return Observable.fromCallable { pastedReal(pasted) }.flatMap<AnimesPage> { real ->
+                if (real != null) prefs()?.edit()?.putString(PREF_DOMAIN_KEY, "https://$real")?.apply()
+                val rest = query.trim().replace(Regex("^(?:https?://)?[^/]+"), "").trim('/')
+                when {
+                    real == null -> Observable.error<AnimesPage>(Exception("애니라이프 화면을 확인하지 못했어요: $pasted · 웹뷰(지구본)로 한 번 열어 본 뒤 다시 붙여 넣어 주세요"))
+                    rest.isEmpty() -> fetchPopularAnime(1)
+                    else -> super.fetchSearchAnime(page, query, filters)
+                }
+            }
+        }
+        return SearchSpacing.wrap(page, query) { q, p -> super.fetchSearchAnime(p, q, filters) }
+    }
+
+    /** 붙여 넣은 주소가 진짜 애니라이프면 최종 주소 이름, 아니면 null (앱 보안 확인 처리를 거치는 이 소스의 통신으로) */
+    private fun pastedReal(host: String): String? = runCatching {
+        client.newCall(GET("https://$host/", headers)).execute().use { res ->
+            val fh = res.request.url.host
+            val body = if (res.code == 200) res.peekBody(800_000).string() else ""
+            if (HOST_REGEX.matches(fh) && body.contains(SITE_MARKER)) fh else null
+        }
+    }.getOrNull()
 
     override fun searchAnimeRequest(page: Int, query: String, filters: AnimeFilterList): Request {
         // 작품 주소(…/content/123)를 붙여 넣으면 그 작품을 바로 열기
@@ -384,7 +409,7 @@ class Anilife : AnimeHttpSource(), ConfigurableAnimeSource {
     }
 
     // ================= 영상 =================
-    override suspend fun getVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
+    override suspend fun diagVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
         val m = PLAYBACK_REGEX.find(episode.url) ?: throw Exception("잘못된 회차 주소입니다. 회차 목록을 새로고침해 주세요")
         val (animeId, key) = m.destructured
         var main = ""
@@ -715,6 +740,7 @@ class Anilife : AnimeHttpSource(), ConfigurableAnimeSource {
 
     companion object {
         private const val PREF_DOMAIN_KEY = "pref_domain_key"
+        private val PASTE_HOST_REGEX = Regex("""^(?:https?://)?((?:www\.)?anilife\d+\.tv)(?:[/?#]|$)""", RegexOption.IGNORE_CASE)
         private const val PREF_AUTO_DOMAIN = "pref_auto_domain"
         private const val PREF_DIRECT_FAIL_UNTIL = "pref_direct_fail_until"
         private const val DIRECT_SKIP_MS = 6 * 60 * 60 * 1000L

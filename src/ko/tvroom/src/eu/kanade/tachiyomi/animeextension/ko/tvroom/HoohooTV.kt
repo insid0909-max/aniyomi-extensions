@@ -20,7 +20,6 @@ import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -45,7 +44,7 @@ import java.util.concurrent.TimeUnit
  * 목록: /tv/분류, /movie/분류 (?page=N), 작품: /detail/ID/ (회차는 ?season=S&episode=E),
  * 회차 목록은 작품 페이지의 episodes-data(JSON), 영상은 플레이어(iframe) 안에서 찾고 없으면 숨은 화면(WebView)으로 찾는다.
  */
-class HoohooTV(private val kind: Int = KIND_ALL) : AnimeHttpSource(), ConfigurableAnimeSource {
+class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), ConfigurableAnimeSource {
 
     override val name = when (kind) {
         KIND_MOVIE -> "후후티비 영화"
@@ -172,6 +171,8 @@ class HoohooTV(private val kind: Int = KIND_ALL) : AnimeHttpSource(), Configurab
             val found = discoverDomain(baseHost) ?: throw e
             return retryOn(found)
         }
+        // Cloudflare 보안 확인(403·503 "Just a moment")은 주소가 바뀐 게 아님 → 앱이 원래 하는 보안 확인(숨은 웹뷰)에 맡김 (2026-11-29)
+        if (isCfChallenge(res)) return res
         // 옛 주소가 주소 안내 사이트(hoohootv1.com 등)로 넘겨 버려도 끊긴 것으로 봄
         val dead = !SUBDOMAIN_REGEX.matches(res.request.url.host) || res.code == 403 || res.code == 451 || res.code >= 500 ||
             notSiteList(req, res)
@@ -193,6 +194,14 @@ class HoohooTV(private val kind: Int = KIND_ALL) : AnimeHttpSource(), Configurab
             if (isListPath(req)) checkWebViewLater(baseHost)
         }
         return res
+    }
+
+    private fun isCfChallenge(res: Response): Boolean {
+        if (res.code != 403 && res.code != 503) return false
+        if (res.header("cf-mitigated").equals("challenge", true)) return true
+        if (res.header("Server")?.contains("cloudflare", true) != true) return false
+        val body = runCatching { res.peekBody(200_000).string() }.getOrNull() ?: return false
+        return CF_CHALLENGE.containsMatchIn(body)
     }
 
     private fun isListPath(req: Request): Boolean {
@@ -637,7 +646,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : AnimeHttpSource(), Configurab
             }
             description = listOfNotNull(head, doc.selectFirst(".overview")?.text()?.trim()?.ifEmpty { null })
                 .joinToString("\n\n").ifEmpty { null }
-            if (episodes.isEmpty() || isMovieLike(episodes)) {
+            if (episodes.isEmpty() || isMovieLike(episodes, doc)) {
                 // 영화(회차 없음 또는 "0화" 하나뿐): 다시 확인할 필요 없음
                 status = SAnime.COMPLETED
                 update_strategy = AnimeUpdateStrategy.ONLY_FETCH_ONCE
@@ -672,9 +681,23 @@ class HoohooTV(private val kind: Int = KIND_ALL) : AnimeHttpSource(), Configurab
 
     private class EpisodeInfo(val season: Int, val episode: String, val label: String, val date: String)
 
-    /** 영화: 사이트가 회차를 "시즌 1 · 0화" 하나로 줌(2026-11-06 스트리트 파이터) → 회차 이름 "본편"·상태 완결 */
-    private fun isMovieLike(list: List<EpisodeInfo>): Boolean =
-        list.size == 1 && list[0].episode.trim().let { it.isEmpty() || it == "0" } && epDate(list[0]) <= 0L
+    /**
+     * 영화: 사이트가 회차를 "시즌 1 · 0화" 하나로 줌(2026-11-06 스트리트 파이터) → 회차 이름 "본편"·상태 완결.
+     * 2026-12-03 폴 2: 데드포인트는 번호가 "2"로 와서 "2화"·상태 모름이었음 → 회차 하나·날짜 없음이면
+     * 번호가 0·빈 값이거나, 장르 링크가 영화 목록(/movie/)이거나(추정 — 해외에선 사이트가 막혀 화면 모양 미확인),
+     * 그 번호가 제목에 들어 있으면("폴 2") 영화
+     */
+    private fun isMovieLike(list: List<EpisodeInfo>, doc: Document? = null): Boolean {
+        if (list.size != 1 || epDate(list[0]) > 0L) return false
+        val ep = list[0].episode.trim()
+        if (ep.isEmpty() || ep == "0") return true
+        if (doc == null) return false
+        if (doc.select(".share-title .datetime-hit a[href*=/movie/], a.genre[href*=/movie/]").isNotEmpty()) return true
+        val title = doc.selectFirst("meta[property=og:title]")?.attr("content")
+            ?.substringBeforeLast(" - 후후티비").orEmpty()
+            .ifEmpty { doc.selectFirst(".share-title h1")?.text().orEmpty() }
+        return Regex("""(?<![0-9])${Regex.escape(ep)}(?![0-9])""").containsMatchIn(title)
+    }
 
     // ================= 회차 =================
     override fun episodeListRequest(anime: SAnime): Request = GET(baseUrl + anime.url, h())
@@ -692,7 +715,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : AnimeHttpSource(), Configurab
                 },
             )
         }
-        if (isMovieLike(list)) {
+        if (isMovieLike(list, doc)) {
             val e = list[0]
             return listOf(
                 SEpisode.create().apply {
@@ -1011,9 +1034,10 @@ class HoohooTV(private val kind: Int = KIND_ALL) : AnimeHttpSource(), Configurab
         private const val SITE_MARKER = "HOOHOO TV"
         private val DISCOVER_LOCK = Any()
         private val SUBDOMAIN_REGEX = Regex("""^([a-z])([a-z])\.hoohootv(\d+)\.([a-z]{2,6})$""")
-        private const val DEFAULT_BASE_URL = "https://ah.hoohootv464.xyz"
+        private const val DEFAULT_BASE_URL = "https://je.hoohootv483.xyz"
         private const val RATE_GAP_MS = 350L
         private const val POSTER_RETRY_MS = 800L
+        private val CF_CHALLENGE = Regex("""<title>\s*Just a moment|id=["']cf-chl|challenge-platform|cf_chl_opt""", RegexOption.IGNORE_CASE)
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/124.0.0.0 Mobile Safari/537.36"

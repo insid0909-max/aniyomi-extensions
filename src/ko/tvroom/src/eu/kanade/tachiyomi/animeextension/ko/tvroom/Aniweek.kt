@@ -21,7 +21,6 @@ import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +52,7 @@ import java.util.concurrent.TimeUnit
  * 작품 /c/{slug} (props.comic + props.episodes 100개씩), 회차 /e/{slug} 의 props.playing.body.url = cdndania 플레이어
  * 재생: 플레이어 POST /player/index.php?data={ID}&do=getVideo → securedLink (애니울프·애니24 와 같은 플레이어) → 안 되면 숨은 WebView
  */
-class Aniweek : AnimeHttpSource(), ConfigurableAnimeSource {
+class Aniweek : DiagSource("aniweek"), ConfigurableAnimeSource {
 
     override val name = "애니위크"
     override val lang = "ko"
@@ -502,7 +501,7 @@ class Aniweek : AnimeHttpSource(), ConfigurableAnimeSource {
     private fun fmtNum(d: Double): String = if (d == Math.floor(d)) d.toLong().toString() else d.toString()
 
     // ================= 영상 =================
-    override suspend fun getVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
+    override suspend fun diagVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
         val pagePath = episode.url.substringBefore('#')
         var player = episode.url.substringAfter("#p=", "").let { if (it.isEmpty()) "" else URLDecoder.decode(it, "UTF-8") }
         val pageUrl = baseUrl + encPath(pagePath)

@@ -17,11 +17,7 @@ import okhttp3.Response
 class TVroomFactory : AnimeSourceFactory {
     override fun createSources(): List<AnimeSource> {
         val list = mutableListOf<AnimeSource>()
-        try {
-            list.add(GogoTV()) // 고고티비
-        } catch (e: Throwable) {
-            list.add(ErrorSource("고고티비 오류", e))
-        }
+        // 고고티비: 2026-11-29 사용자 요청으로 보관함 (GogoTV.kt 파일은 남김)
         try {
             list.add(TVchak()) // 티비착
         } catch (e: Throwable) {
@@ -57,15 +53,16 @@ class TVroomFactory : AnimeSourceFactory {
             list.add(ErrorSource("애니야24 오류", e))
         }
         // 미미티비(MimiTV.kt)는 2026-11-22 목록에서 뺌 — 사이트가 티비톡으로 바뀜, 파일은 남김
-        try {
-            list.add(TvTok()) // 티비톡 (2026-11-22, 미미티비 새 이름, 망가요미판 0.1.0 과 같은 규칙)
-        } catch (e: Throwable) {
-            list.add(ErrorSource("티비톡 오류", e))
-        }
+        // 티비톡(TvTok.kt)도 같은 날 뺌 — 사이트에 빠진 회차가 너무 많음(사용자 요청), 파일은 남김
         try {
             list.add(TVwiki()) // 티비위키 (2026-11-10, 망가요미판과 같은 규칙)
         } catch (e: Throwable) {
             list.add(ErrorSource("티비위키 오류", e))
+        }
+        try {
+            list.add(Kotbc()) // 코티비씨 (2026-12-03, 망가요미판과 같은 규칙)
+        } catch (e: Throwable) {
+            list.add(ErrorSource("코티비씨 오류", e))
         }
         try {
             list.add(Aniweek()) // 애니위크 (2026-11-10, 망가요미판과 같은 규칙)
@@ -76,11 +73,6 @@ class TVroomFactory : AnimeSourceFactory {
             list.add(Linkani()) // 링크애니 (2026-11-15 다시 만듦, 망가요미판 0.1.0 과 같은 규칙)
         } catch (e: Throwable) {
             list.add(ErrorSource("링크애니 오류", e))
-        }
-        try {
-            list.add(TvTok()) // 티비톡 (2026-11-22, 미미티비 새 이름, 망가요미판 0.1.0 과 같은 규칙)
-        } catch (e: Throwable) {
-            list.add(ErrorSource("티비톡 오류", e))
         }
         return list
     }

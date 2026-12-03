@@ -31,6 +31,12 @@ async function getJson(url) {
     const [animeFile, outDir] = process.argv.slice(2);
     const anime = JSON.parse(fs.readFileSync(animeFile, "utf8"));
     const lists = [anime];
+    // 애니 저장소에 따로 둔 만화 목록(manga_index.json, 2026-11-28 야툰)도 같이 — 없으면 건너뜀
+    const mangaFile = path.join(path.dirname(animeFile), "manga_index.json");
+    if (fs.existsSync(mangaFile)) {
+        const manga = JSON.parse(fs.readFileSync(mangaFile, "utf8"));
+        if (Array.isArray(manga) && manga.length) lists.push(manga);
+    }
     for (const u of WEBTOON) lists.push(await getJson(u));
     const all = [];
     const ids = new Set();

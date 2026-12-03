@@ -8,6 +8,7 @@ on:
       - master
     paths:
       - 'mangayomi/anime_index.json'
+      - 'mangayomi/manga_index.json'
       - 'mangayomi/tools/combined/**'
       - 'domains.json'
       - 'changelog.json'

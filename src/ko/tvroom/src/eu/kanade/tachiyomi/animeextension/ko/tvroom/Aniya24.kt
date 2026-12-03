@@ -13,7 +13,6 @@ import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -44,7 +43,7 @@ import java.util.concurrent.ConcurrentHashMap
  * 회차 그림 주소(vz-….b-cdn.net/{영상ID}/thumbnail.jpg)의 영상ID → {영상ID}/playlist.m3u8 (Referer iframe.mediadelivery.net 필요, AES-128).
  * 사이트가 Cloudflare 보안 확인을 걸 때가 있음 → 웹뷰와 통과 쿠키가 맞도록 User-Agent 는 휴대폰 웹뷰의 실제 값(WebUa).
  */
-class Aniya24 : AnimeHttpSource(), ConfigurableAnimeSource {
+class Aniya24 : DiagSource("aniya24"), ConfigurableAnimeSource {
 
     override val name = "애니야24"
     override val lang = "ko"
@@ -117,7 +116,8 @@ class Aniya24 : AnimeHttpSource(), ConfigurableAnimeSource {
         val type = body.contentType()
         val bytes = body.bytes()
         val text = String(bytes, Charsets.UTF_8)
-        if (bytes.isNotEmpty() && !text.contains("challenge-platform")) {
+        // 정상 화면에도 Cloudflare 감시 스크립트(/cdn-cgi/challenge-platform/scripts/…)가 들어 있어 그 글자로 거르면 목록을 기억하지 못함 → 진짜 확인 화면 표시로만
+        if (bytes.isNotEmpty() && !CF_PAGE.containsMatchIn(text)) {
             if (listCache.size > 40) listCache.clear()
             listCache[key] = Triple(now, type?.toString(), bytes)
         }
@@ -190,12 +190,8 @@ class Aniya24 : AnimeHttpSource(), ConfigurableAnimeSource {
         val p = prefs() ?: return "🛡 보안 확인 기록 없음"
         val f = SimpleDateFormat("MM.dd HH:mm", Locale.KOREA).apply { timeZone = TimeZone.getTimeZone("Asia/Seoul") }
         val pass = p.getLong(CF_PASS_AT, 0L)
-        val kept = p.getLong(CF_KEPT_MIN, -1L)
-        val parts = mutableListOf(if (pass > 0) "마지막 통과 ${f.format(java.util.Date(pass))}" else "통과 기록 없음")
-        if (kept >= 0) parts += "앞 통과 약 ${kept}분 뒤 다시 확인"
-        p.getString(CF_LAST_CF_LIST, null)?.let { parts += "보안 확인 거친 목록 $it" }
-        p.getString(CF_LAST_LIST, null)?.let { parts += "마지막 목록 $it" }
-        return "🛡 보안 확인: " + parts.joinToString(" · ")
+        // 측정용 숫자(유지 시간·목록 시간)는 빼고 마지막 통과 시각만 (망가요미판 0.1.14 와 같게)
+        return "🛡 보안 확인: " + if (pass > 0) "마지막 통과 ${f.format(java.util.Date(pass))}" else "통과 기록 없음"
     }
 
     // User-Agent 는 휴대폰 웹뷰의 실제 값(WebUa) — 앱 기본값(PC 크롬 이름)이면 웹뷰에서 푼 Cloudflare 확인이 계속 다시 걸림
@@ -413,7 +409,7 @@ class Aniya24 : AnimeHttpSource(), ConfigurableAnimeSource {
     }
 
     // ================= 영상 =================
-    override suspend fun getVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
+    override suspend fun diagVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
         val media = Headers.Builder()
             .set("Referer", "$PLAYER_ORIGIN/")
             .set("Origin", PLAYER_ORIGIN)
@@ -535,6 +531,7 @@ class Aniya24 : AnimeHttpSource(), ConfigurableAnimeSource {
     }
 
     companion object {
+        private val CF_PAGE = Regex("""<title>\s*Just a moment|cf-chl|cf_chl_opt""", RegexOption.IGNORE_CASE)
         private const val PREF_DOMAIN_KEY = "pref_domain_key"
         private const val DEFAULT_BASE_URL = "https://www.aniya24.com"
         private const val PLAYER_ORIGIN = "https://iframe.mediadelivery.net"

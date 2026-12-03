@@ -15,7 +15,6 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +45,7 @@ import java.util.concurrent.TimeUnit
  * (TVP_CONFIG 이면) 플레이어의 cast.php → cast-register 로 받은 재생 목록을 앱 안 중계(LocalProxy)로 재생기에 건넴
  * (망가요미판의 createHlsProxyUrl 과 같은 방식, 영상·열쇠 내용은 바꾸지 않음)
  */
-class TVwiki : AnimeHttpSource(), ConfigurableAnimeSource {
+class TVwiki : DiagSource("tvwiki"), ConfigurableAnimeSource {
 
     override val name = "티비위키"
     override val lang = "ko"
@@ -383,7 +382,7 @@ class TVwiki : AnimeHttpSource(), ConfigurableAnimeSource {
     private fun fmt(n: Float): String = if (n == n.toInt().toFloat()) n.toInt().toString() else n.toString()
 
     // ================= 영상 =================
-    override suspend fun getVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
+    override suspend fun diagVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
         val m = ITEM_URL.find(episode.url) ?: throw Exception("회차 주소가 이상해요: ${episode.url}")
         val site = baseUrl
         val pageUrl = "$site/${m.groupValues[1]}/${m.groupValues[2]}/${m.groupValues[3]}"
@@ -449,7 +448,7 @@ class TVwiki : AnimeHttpSource(), ConfigurableAnimeSource {
         val host = c.optString("host")
         val contentId = c.optString("contentId")
         val pathType = c.optString("pathType")
-        // 영상 서버는 poorcdn.com 의 어느 서버든(every10 등, 2026-11-10 리처만 안 되던 것), 경로 종류는 한 글자, 영상 번호는 16~64자
+        // 영상 서버는 poorcdn.com 의 어느 서버든(every10 등, 2026-11-10 리처만 안 되던 것), 경로 종류는 한 글자, 영상 번호는 8~64자(스포트라이트 14자, 2026-11-23)
         if (c.optString("id").isEmpty() || !PATH_TYPE.matches(pathType) || !CAST_HOST.matches(host) || !CONTENT_ID.matches(contentId)) {
             throw Exception("지원하지 않는 재생 설정 [경로 ${pathType.take(8).ifEmpty { "-" }} · 서버 ${host.take(40).ifEmpty { "-" }} · 번호 ${contentId.length}자]")
         }
@@ -612,7 +611,7 @@ class TVwiki : AnimeHttpSource(), ConfigurableAnimeSource {
         private const val PREF_DOMAIN_KEY = "pref_domain_key"
         private const val PREF_AUTO_DOMAIN = "pref_auto_domain"
         private val DISCOVER_LOCK = Any()
-        private const val DEFAULT_BASE_URL = "https://tvwiki57.net"
+        private const val DEFAULT_BASE_URL = "https://tvwiki68.net"
         private val GUIDE_URLS = listOf("https://tvwiki.store/", "https://t.me/s/tvwiki_link", "https://tvwikiurl.net/")
         private const val LABEL = "티비위키"
         private const val RATE_GAP_MS = 350L
@@ -643,7 +642,7 @@ class TVwiki : AnimeHttpSource(), ConfigurableAnimeSource {
         private val PATH_TYPE = Regex("""^[a-z]$""")
         private val SID = Regex("""[?&]sid=""")
         private val MP4 = Regex("""\.mp4(?:[?#]|$)""", RegexOption.IGNORE_CASE)
-        private val CONTENT_ID = Regex("""^[A-Za-z0-9_-]{16,64}$""")
+        private val CONTENT_ID = Regex("""^[A-Za-z0-9_-]{8,64}$""")
         private val TOKEN = Regex("""^p1\.[A-Za-z0-9_.-]+$""")
         private val DATA_M3U8 = Regex("""data-m3u8=["'](https?://[^"']+)["']""", RegexOption.IGNORE_CASE)
         private val ANY_M3U8 = Regex("""https?://[^"'\s<>\\]+\.m3u8[^"'\s<>\\]*""", RegexOption.IGNORE_CASE)

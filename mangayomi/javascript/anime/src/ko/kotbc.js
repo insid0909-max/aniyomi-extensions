@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.23",
+    "version": "0.1.27",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/kotbc.js"
@@ -1549,3 +1549,162 @@ function notesFilters(key) {
         return d;
     };
 })();
+
+// ---------- 실사용 속도 기록 (2026-12-01) ----------
+// 목록·작품·재생(웹툰은 그림)이 3초를 넘기면 단계별 시간 한 줄을 진단 서버로 보냄(화면엔 아무것도 안 바뀜).
+// 사이트·주소 목록(저장소)·웹뷰·그 밖 서버별 요청 수·합계·가장 긴 한 번·실패 코드만(주소의 ? 뒤·작품 제목·검색어는 안 보냄).
+// 같은 단계는 2분에 한 번. 망가요미는 부를 때마다 확장을 새로 띄우므로 한 번 부를 때의 요청만 모임.
+(function (P) {
+    const URL = "https://wc812c4af1e.k8293d9725b.workers.dev", S = mangayomiSources[0];
+    const KEY = "kotbc";
+    const G = globalThis, LOG = (G.__perf = G.__perf || { on: 0, reqs: [] });
+    const host = (u) => (/^https?:\/\/([^/?#:]+)/i.exec(String(u || "")) || [])[1]?.toLowerCase().replace(/^www\./, "") || "";
+    const fam = (h) => h.replace(/\d+/g, "").split(".").slice(-2).join(".");
+    if (!G.__perfPatched && typeof Client === "function") {
+        G.__perfPatched = 1;
+        for (const m of ["get", "post", "head"]) {
+            const f = Client.prototype[m];
+            if (typeof f !== "function") continue;
+            Client.prototype[m] = async function (u) {
+                const h = host(u), t = Date.now();
+                if (!LOG.on || h === host(URL)) return f.apply(this, arguments);
+                try {
+                    const r = await f.apply(this, arguments);
+                    LOG.reqs.push({ h, ms: Date.now() - t, c: Number(r && r.statusCode) || 0 });
+                    return r;
+                } catch (e) { LOG.reqs.push({ h, ms: Date.now() - t, c: -1 }); throw e; }
+            };
+        }
+        if (typeof evaluateJavascriptViaWebview === "function") {
+            const w = evaluateJavascriptViaWebview;
+            G.evaluateJavascriptViaWebview = async function () {
+                const t = Date.now();
+                try { return await w.apply(this, arguments); } finally { if (LOG.on) LOG.reqs.push({ h: "웹뷰", ms: Date.now() - t, c: 0 }); }
+            };
+        }
+    }
+    const sec = (ms) => (ms / 1000).toFixed(1) + "s";
+    function line(base, total, ok, page) {
+        const b = fam(host(base)), g = {};
+        for (const r of LOG.reqs) {
+            const k = r.h === "웹뷰" ? "웹뷰" : r.h && fam(r.h) === b ? "사이트" : /githubusercontent|github\.com/.test(r.h) ? "저장소" : r.h;
+            const x = (g[k] = g[k] || { n: 0, ms: 0, max: 0, bad: {} });
+            x.n++; x.ms += r.ms; x.max = Math.max(x.max, r.ms);
+            if (r.c !== 200 && r.c !== 0) x.bad[r.c === -1 ? "실패" : r.c] = (x.bad[r.c === -1 ? "실패" : r.c] || 0) + 1;
+        }
+        const parts = Object.entries(g).sort((a, c) => c[1].ms - a[1].ms).slice(0, 6).map(([k, x]) =>
+            k + " " + x.n + "회 " + sec(x.ms) + (x.n > 1 ? "(최대 " + sec(x.max) + ")" : "") +
+            (Object.keys(x.bad).length ? " [" + Object.entries(x.bad).map(([c, n]) => c + "×" + n).join(",") + "]" : ""));
+        const sum = Object.values(g).reduce((a, x) => a + x.ms, 0);
+        return "총 " + sec(total) + (ok ? "" : " (오류)") + (page ? " · 쪽" + page : "") + " · " + (parts.join(" · ") || "요청 없음") +
+            " · 요청 밖 " + sec(Math.max(0, total - sum));
+    }
+    const stages = [["getPopular", "목록"], ["getLatestUpdates", "최신"], ["search", "검색"], ["getDetail", "작품"], ["getVideoList", "재생"], ["getPageList", "그림"]];
+    for (const [name, stage] of stages) {
+        const f = P[name];
+        if (typeof f !== "function") continue;
+        P[name] = async function (...a) {
+            if (LOG.on) return f.apply(this, a); // 안쪽에서 다시 부른 것은 바깥 한 번으로만 잼
+            LOG.on = 1; LOG.reqs = [];
+            const t0 = Date.now(); let ok = true;
+            try { return await f.apply(this, a); }
+            catch (e) { ok = false; throw e; }
+            finally {
+                LOG.on = 0;
+                const total = Date.now() - t0;
+                if (total >= 3000 && KEY) {
+                    try {
+                        const sp = new SharedPreferences(), now = Date.now();
+                        let last = {}; try { last = JSON.parse(sp.getString("perf_last", "{}")) || {}; } catch (_) {}
+                        if (now - (last[stage] || 0) > 120000) {
+                            last[stage] = now; sp.setString("perf_last", JSON.stringify(last));
+                            let base = S.baseUrl; try { base = String((typeof this.getBaseUrl === "function" && (await this.getBaseUrl())) || base); } catch (_) {}
+                            const pg = name === "getPopular" || name === "getLatestUpdates" || name === "search" ? Number(name === "search" ? a[1] : a[0]) || 0 : 0;
+                            const m = line(base, total, ok, pg);
+                            await Promise.race([new Client().post(URL + "/d", { "Content-Type": "application/json" }, { k: KEY, v: S.version, a: "mg", s: "속도·" + stage, m }), new Promise((r) => setTimeout(r, 1500))]);
+                        }
+                    } catch (_) { /* 기록 못 해도 동작엔 영향 없음 */ }
+                }
+            }
+        };
+    }
+})(DefaultExtension.prototype);
+
+// ---------- 진단 기록·대신 받아 오기 (2026-11-30) ----------
+// 오류가 나면 짧은 진단 한 줄(단계·오류 글, 주소의 ? 뒤는 지움)을 보냄 — 같은 오류는 10분에 한 번, 최대 1.5초.
+// 인기 1쪽을 열 때(10분에 한 번) 개발자가 맡긴 "이 주소 받아 와"가 있으면 이 확장 사이트 주소만 받아 올림(쿠키·개인 정보 없음).
+(function (P) {
+    const DIAG_URL = "https://wc812c4af1e.k8293d9725b.workers.dev", DIAG_KEY = "kotbc", S = mangayomiSources[0], TO = { to: 1 };
+    const race = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(TO), ms))]);
+    const sp = () => { try { return new SharedPreferences(); } catch (_) { return null; } };
+    const gs = (k, d) => { try { const v = sp()?.getString("diag_" + k, d); return v == null ? d : String(v); } catch (_) { return d; } };
+    const ss = (k, v) => { try { sp()?.setString("diag_" + k, String(v)); } catch (_) {} };
+    const clean = (s) => String(s || "").replace(/\?[^\s\]\)"'<>]*/g, "?…").replace(/[A-Za-z0-9_\-]{48,}/g, "…").slice(0, 600);
+    const host = (u) => (/^https?:\/\/([^/?#:]+)/i.exec(String(u || "")) || [])[1]?.toLowerCase().replace(/^www\./, "") || "";
+    const fam = (h) => h.replace(/\d+/g, "").split(".").slice(-2).join(".");
+    const seen = {};
+    async function base(self) {
+        try { if (typeof self.getBaseUrl === "function") return String(await self.getBaseUrl()); } catch (_) {}
+        try { if (self.baseUrl) return String(self.baseUrl); } catch (_) {}
+        return S.baseUrl;
+    }
+    const cl = (self) => { try { return self.client || new Client(); } catch (_) { return new Client(); } };
+    async function send(self, stage, e) {
+        try {
+            const m = clean(e && e.message ? e.message : e), id = stage + "|" + m.slice(0, 80), now = Date.now();
+            let last = {}; try { last = JSON.parse(gs("last", "{}")); } catch (_) {}
+            if (now - (seen[id] || last[id] || 0) < 600000) return;
+            seen[id] = now; last[id] = now;
+            for (const k of Object.keys(last)) if (now - last[k] > 600000) delete last[k];
+            ss("last", JSON.stringify(last));
+            await race(new Client().post(DIAG_URL + "/d", { "Content-Type": "application/json" }, { k: DIAG_KEY, v: S.version, a: "mg", s: stage, m }), 1500);
+        } catch (_) {}
+    }
+    async function tasks(self, listP, t0) {
+        try {
+            // 망가요미는 목록을 40초까지만 기다림 → 목록이 이미 20초 넘게 걸렸으면 받아 오기는 다음 기회로(맡긴 일은 서버에 그대로 남음)
+            if (Date.now() - t0 > 20000) return;
+            const r = await race(listP, 1500);
+            if (r === TO || Number(r.statusCode) !== 200) return;
+            const list = (JSON.parse(r.body).tasks || []).slice(0, 1), b = host(await base(self));
+            for (const t of list) {
+                const h = host(t.url);
+                if (!h || !(h === b || fam(h) === fam(b))) continue;
+                const t0 = Date.now(); let out;
+                try {
+                    let base0 = {}; try { if (typeof self.getHeaders === "function") base0 = self.getHeaders(t.url) || {}; } catch (_) { base0 = {}; }
+                    const hd = { ...base0, ...(t.h || {}) };
+                    const x = await race(cl(self).get(t.url, hd), 6000);
+                    if (x === TO) out = { e: "6초 시간 초과" };
+                    else {
+                        const keep = {};
+                        for (const [k, v] of Object.entries(x.headers || {})) if (!/cookie|authorization/i.test(k)) keep[k] = String(v).slice(0, 300);
+                        out = { s: Number(x.statusCode), u: String(x.request?.url || t.url), h: keep, b: String(x.body || "").slice(0, 800000) };
+                    }
+                } catch (e) { out = { e: String(e && e.message || e).slice(0, 300) }; }
+                out.ms = Date.now() - t0; out.a = "mg";
+                await race(new Client().post(DIAG_URL + "/r/" + t.id + "?k=" + DIAG_KEY, { "Content-Type": "application/json" }, out), 4000);
+            }
+        } catch (_) {}
+    }
+    for (const [name, stage] of [["getPopular", "목록"], ["getLatestUpdates", "최신"], ["search", "검색"], ["getDetail", "작품"], ["getVideoList", "재생"]]) {
+        const f = P[name];
+        if (typeof f !== "function") continue;
+        P[name] = async function (...a) {
+            let listP = null; const t0 = Date.now();
+            if (name === "getPopular" && Number(a[0]) === 1 && Date.now() - Number(gs("t_at", "0")) > 600000) {
+                ss("t_at", Date.now());
+                try { listP = new Client().get(DIAG_URL + "/t?k=" + DIAG_KEY, {}); } catch (_) {}
+            }
+            try {
+                const r = await f.apply(this, a);
+                if (listP) await tasks(this, listP, t0);
+                return r;
+            } catch (e) {
+                await send(this, stage, e);
+                if (listP) await tasks(this, listP, t0);
+                throw e;
+            }
+        };
+    }
+})(DefaultExtension.prototype);

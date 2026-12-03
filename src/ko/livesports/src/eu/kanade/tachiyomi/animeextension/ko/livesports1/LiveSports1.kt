@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.preference.EditTextPreference
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreferenceCompat
+import eu.kanade.tachiyomi.animeextension.ko.livesports.DiagSource
 import eu.kanade.tachiyomi.animeextension.ko.livesports.DomainGuard
 import eu.kanade.tachiyomi.animeextension.ko.livesports.DomainList
 import eu.kanade.tachiyomi.animeextension.ko.livesports.ExtStatus
@@ -17,7 +18,6 @@ import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
-import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.network.GET
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -41,7 +41,7 @@ import java.util.TimeZone
  * dttm(세계 표준시 UTC), oair(1=방송 중), surl·surl2·surl3(m3u8)}]' → 그대로 읽음 (암호 풀기 없음).
  * 목록·상세·회차는 모두 중계 화면 한 번 받기로 만들고, 카드 조건은 주소 # 뒤(서버로 안 감)에 실어 둠.
  */
-class LiveSports1 : AnimeHttpSource(), ConfigurableAnimeSource {
+class LiveSports1 : DiagSource("livesports1"), ConfigurableAnimeSource {
 
     override val name = "실시간스포츠1"
     override val lang = "ko"
@@ -219,7 +219,8 @@ class LiveSports1 : AnimeHttpSource(), ConfigurableAnimeSource {
             val o = raw.optJSONObject(i) ?: continue
             if (str(o, "actv") == "0") continue
             val urls = urlsOf(o)
-            val live = str(o, "oair") == "1" && urls.isNotEmpty()
+            // 2026-12-02: 볼 수 있는 경기 자료에 oair 칸이 없어짐 → 영상 주소가 있고 oair 가 "0" 이 아니면 방송 중
+            val live = urls.isNotEmpty() && str(o, "oair") != "0"
             if ((src == SRC_LIVE) != live) continue
             val label = sportLabel(o)
             val start = startMs(str(o, "dttm"))
@@ -607,7 +608,7 @@ class LiveSports1 : AnimeHttpSource(), ConfigurableAnimeSource {
         private const val PREF_START_TIME = "pref_start_time"
         private const val PREF_HIDE_ENDED = "pref_hide_ended"
 
-        private const val DEFAULT_BASE_URL = "https://goodlivetv2.com"
+        private const val DEFAULT_BASE_URL = "https://goodlive-tv.com"
         private const val DEFAULT_FRAME = "https://gltv77.r2onframe.com/cli/mobile"
         private const val DEFAULT_FRAME_ORIGIN = "https://gltv77.r2onframe.com"
         private const val THUMB_BASE = "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/thumbs"
@@ -652,7 +653,7 @@ class LiveSports1 : AnimeHttpSource(), ConfigurableAnimeSource {
         private val DOMAIN_REGEX = Regex("""^https://(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$""")
         private val FRAME_REGEX = Regex("""^https://[A-Za-z0-9.-]+/\S*$""")
         private val NUM_HOST = Regex("""^https://(?:www\.)?([a-z]+)(\d+)\.([a-z]{2,6})$""")
-        private val PASTE_REGEX = Regex("""^(?:https?://)?((?:www\.)?[A-Za-z]+\d*\.[A-Za-z]{2,6})/?$""")
+        private val PASTE_REGEX = Regex("""^(?:https?://)?((?:www\.)?[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.[A-Za-z]{2,6})/?$""")
         private val PLAYER_IFRAME = Regex("""<iframe[^>]*id=["']player["'][^>]*>""", RegexOption.IGNORE_CASE)
         private val CLI_IFRAME = Regex("""<iframe[^>]*src=["']https://[^"']*/cli/[^"']*["'][^>]*>""", RegexOption.IGNORE_CASE)
         private val SRC_ATTR = Regex("""src=["']([^"']+)["']""", RegexOption.IGNORE_CASE)

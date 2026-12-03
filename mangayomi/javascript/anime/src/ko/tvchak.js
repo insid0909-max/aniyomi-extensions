@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": true,
-    "version": "0.1.59",
+    "version": "0.1.70",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/tvchak.js"
@@ -534,10 +534,12 @@ class DefaultExtension extends MProvider {
     async getDoc(path) {
         // 목록 화면은 5분 동안 다시 받지 않음 → 나갔다 들어오거나 탭을 오가도 사이트에 다시 묻지 않아
         // 보안 확인 화면을 만날 일이 줄어듦 (통과 상태가 얼마나 가는지는 사이트가 정해서 확장이 늘릴 수 없음)
-        const listLike = !/\/vod\/(?:detail|play)\//.test(path);
+        // 0.1.60: 작품 화면도 3분 기억(요청 줄여 보안 확인 덜 뜨게, 2026-11-30) — 재생 화면(/vod/play/)은 매번 새로
+        const listLike = !/\/vod\/play\//.test(path);
+        const ttl = /\/vod\/detail\//.test(path) ? 3 * 60000 : 5 * 60000;
         const key = this.getBaseUrl() + path;
         const hit = listLike ? PAGE_CACHE[key] : null;
-        if (hit && Date.now() - hit.at < 5 * 60000) return { doc: new Document(hit.html), base: hit.base };
+        if (hit && Date.now() - hit.at < ttl) return { doc: new Document(hit.html), base: hit.base };
         const { html, base } = await this.getPage(path);
         if (listLike) {
             for (const k in PAGE_CACHE) if (Date.now() - PAGE_CACHE[k].at >= 5 * 60000) delete PAGE_CACHE[k];
@@ -736,10 +738,13 @@ class DefaultExtension extends MProvider {
     }
 
     async latestGuarded(page) {
-        await statusRefresh(this.client);
-        const saved = ruleRead("tvchak", false, RULE_SIZES);
-        if (saved) return this.withYears(await this.filterPage(page, saved), TYPES[saved[0]][1] === "1");
-        return this.withYears(await this.latestBase(page));
+        // 0.1.70: 업데이트 내역·버전·상태 받기(화면 줄에만 쓰는 정보)를 목록 받기와 동시에 — 속도 기록상 첫 쪽 0.6~0.9초를 먼저 기다렸음
+        const side = statusRefresh(this.client).catch(() => 0);
+        try {
+            const saved = ruleRead("tvchak", false, RULE_SIZES);
+            if (saved) return this.withYears(await this.filterPage(page, saved), TYPES[saved[0]][1] === "1");
+            return this.withYears(await this.latestBase(page));
+        } finally { await side; }
     }
 
     // 분류 없는 최신 목록 주소는 사이트에서 열리지 않아, 첫 화면(오늘의 핫업데이트 + 분류별 최신)을 쓴다
@@ -1101,10 +1106,13 @@ class DefaultExtension extends MProvider {
     }
 
     async popularGuarded(page) {
-        await statusRefresh(this.client);
-        const saved = ruleRead("tvchak", true, RULE_SIZES);
-        if (saved) return this.withYears(await this.filterPage(page, saved), TYPES[saved[0]][1] === "1");
-        return this.withYears(await this.popularBase(page));
+        // 0.1.70: 업데이트 내역·버전·상태 받기(화면 줄에만 쓰는 정보)를 목록 받기와 동시에 — 속도 기록상 첫 쪽 0.6~0.9초를 먼저 기다렸음
+        const side = statusRefresh(this.client).catch(() => 0);
+        try {
+            const saved = ruleRead("tvchak", true, RULE_SIZES);
+            if (saved) return this.withYears(await this.filterPage(page, saved), TYPES[saved[0]][1] === "1");
+            return this.withYears(await this.popularBase(page));
+        } finally { await side; }
     }
 
     async search(query, page, filters) {
@@ -1178,6 +1186,8 @@ class DefaultExtension extends MProvider {
 // 망가요미 변형 앱(Mangayomi Glitch 등)은 User-Agent 를 넣어 주지 않아, 빼고 보내면 사이트가 연결을 끊거나 403 을 줌
 // → 그런 응답이면 User-Agent 를 넣어 다시 보내고, 그 뒤로는 처음부터 넣음 (원래 망가요미는 첫 요청이 성공해 그대로)
 let APP_NO_UA = false;
+// 2026-11-30: 연결 오류 한 번에 고정 User-Agent 를 계속 켜면 웹뷰 인증(브라우저 표시에 묶임)과 어긋나 인증이 일찍 끊김 → 연속 두 번일 때만 켬
+let APP_UA_HITS = 0;
 let APP_ALT = null;
 // 주소를 못 찾는 오류(host lookup 실패)는 바로 할 일이 보이는 쉬운 말로 (2026-11-03)
 function dnsFriendly(e, url) {
@@ -1198,7 +1208,7 @@ function appClient(raw) {
     };
     const withUa = (headers) => {
         const out = Object.assign({}, headers || {});
-        if (!Object.keys(out).some((k) => k.toLowerCase() === "user-agent")) out["User-Agent"] = fallbackUa;
+        if (!Object.keys(out).some((k) => k.toLowerCase() === "user-agent")) out["User-Agent"] = webUa() || fallbackUa;
         return out;
     };
     // 망가요미 기본 통신이 끊기면 연결을 재사용하지 않는 별도 통신으로 한 번 더 (애니24에서 효과 확인, DC 확장과 같은 방법)
@@ -1229,7 +1239,7 @@ function appClient(raw) {
             res = null;
             try {
                 const again = await call(raw, url, withUa(headers));
-                APP_NO_UA = true;
+                if (++APP_UA_HITS >= 2) APP_NO_UA = true;
                 return again;
             } catch (e2) {
                 const c = alt();
@@ -1245,11 +1255,12 @@ function appClient(raw) {
             try {
                 const again = await call(raw, url, withUa(headers));
                 if (again && again.statusCode && again.statusCode < 400) {
-                    APP_NO_UA = true;
+                    if (++APP_UA_HITS >= 2) APP_NO_UA = true;
                     return again;
                 }
             } catch (e) {}
         }
+        if (res && res.statusCode < 400) APP_UA_HITS = 0;
         return res;
     };
     return {
@@ -1536,3 +1547,418 @@ function notesFilters(key) {
         return d;
     };
 })();
+// ── 인증 알림 (2026-11-30, 사용자 "인증 유지 시간을 늘릴 수 없으면 빨리 알려 주기"): 인증(보안 확인) 화면을 본 때·지나간 때를 기록해
+// 필터에 "🛡 마지막 인증 HH:mm · 보통 약 N분 유지 → HH:mm쯤 다시 필요" 를 보여 줌. 유지 시간은 사이트가 정해 늘릴 수 없음.
+function authKit(get, set) {
+    const hm = (t) => { const d = new Date(Number(t) + 9 * 3600000), p = (n) => String(n).padStart(2, "0"); return p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()); };
+    const kept = () => { try { const a = JSON.parse(get("kept", "[]")); return Array.isArray(a) ? a.filter((x) => x > 0) : []; } catch (e) { return []; } };
+    return {
+        mark(need) {
+            const now = Date.now(), wait = get("wait", "") === "1";
+            if (need) {
+                if (wait) return;
+                const pass = Number(get("pass_at", "0")) || 0;
+                if (pass) { const a = kept(); a.push(Math.max(1, Math.round((now - pass) / 60000))); set("kept", JSON.stringify(a.slice(-5))); }
+                set("wait", "1"); set("need_at", String(now));
+            } else if (wait) { set("wait", "0"); set("pass_at", String(now)); }
+        },
+        line() {
+            const a = kept().sort((x, y) => x - y), med = a.length ? a[Math.floor(a.length / 2)] : 0;
+            const keep = med ? " · 보통 약 " + (med >= 120 ? Math.round(med / 60) + "시간" : med + "분") + " 유지" : "";
+            if (get("wait", "") === "1") return "🛡 인증 필요 (" + hm(get("need_at", "0")) + "부터) — 오른쪽 위 지구본(웹뷰)으로 통과한 뒤 다시" + keep;
+            const pass = Number(get("pass_at", "0")) || 0;
+            if (!pass) return "";
+            return "🛡 마지막 인증 " + hm(pass) + (med ? keep + " → " + hm(pass + med * 60000) + "쯤 다시 필요" : " · 유지 시간 재는 중");
+        },
+    };
+}
+function authInsert(list, line) {
+    if (!line || !Array.isArray(list)) return list;
+    let i = list.findIndex((f) => f && f.type_name === "HeaderFilter" && /^📝/.test(String(f.name || "")));
+    if (i < 0) i = list.findIndex((f) => f && f.type_name === "HeaderFilter" && /^📡/.test(String(f.name || "")));
+    const out = list.slice();
+    out.splice(i + 1, 0, { type_name: "HeaderFilter", name: line });
+    return out;
+}
+const AUTH_SLOW_UNUSED = "응답이 6초 넘게 없어요 — 사이트가 인증(보안 확인)을 기다리거나 느린 것 같아요. 오른쪽 위 지구본(웹뷰)으로 한 번 열어 확인한 뒤 다시 불러오세요.";
+(function () {
+    // 0.1.60: 🛡 인증 줄 — 보안 확인 화면(maccms 없는 응답)을 본 때·그 뒤 진짜 화면이 온 때를 기록
+    const ext = DefaultExtension.prototype;
+    const sp = () => new SharedPreferences();
+    const A = authKit((k, d) => { try { return String(sp().getString("tvchak_auth_" + k, d) ?? d); } catch (e) { return d; } }, (k, v) => { try { sp().setString("tvchak_auth_" + k, String(v)); } catch (e) { /* 저장 실패 */ } });
+    const getHtml = ext.getHtml;
+    ext.getHtml = async function () {
+        const r = await getHtml.apply(this, arguments);
+        const code = Number((r && r.res && r.res.statusCode) || 0), h = String((r && r.html) || "");
+        if (h.includes("maccms")) A.mark(false);
+        else if (code && code < 500 && !/\/vod\/play\//.test(String(arguments[0] || ""))) A.mark(true);
+        return r;
+    };
+    const getPage = ext.getPage;
+    ext.getPage = async function () {
+        const r = await getPage.apply(this, arguments);
+        if (r && String(r.html || "").includes("maccms")) A.mark(false);
+        return r;
+    };
+    const filters = ext.getFilterList;
+    ext.getFilterList = function () {
+        const line = A.line();
+        let list = filters.call(this);
+        if (line) list = list.filter((f) => !(f && f.type_name === "HeaderFilter" && /^🛡 Cloudflare에 막히면/.test(String(f.name || ""))));
+        return authInsert(list, line);
+    };
+})();
+// ── 앱을 꺼도 남는 기억 (2026-11-30 사용자 "앱 킬하면 다시 요청하지 않도록"): 다 읽은 목록(5분)·작품(3분) 결과를 휴대폰 저장 칸에 작게 저장 →
+// 앱을 껐다 켜도 그 안이면 사이트에 다시 묻지 않음(요청이 줄어 보안 확인이 덜 뜸). 화면 글 전체가 아니라 결과만, 한 개 60KB·최대 15개, 재생 주소는 저장 안 함.
+// 탭 규칙을 저장·복원하면 목록 기억을 비움.
+(function (PFX) {
+    const ext = DefaultExtension.prototype;
+    const sp = () => { try { return new SharedPreferences(); } catch (e) { return null; } };
+    const h32 = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+    const idx = () => { try { const a = JSON.parse((sp() && sp().getString(PFX + "keep_idx", "[]")) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+    const get = (key, ttl) => {
+        try {
+            const raw = sp() && sp().getString(PFX + "keep_" + h32(key), "");
+            if (!raw) return null;
+            const e = JSON.parse(raw);
+            return e && e.k === key && Date.now() - e.t < ttl ? e.v : null;
+        } catch (e) { return null; }
+    };
+    const put = (key, v, kind) => {
+        try {
+            const p = sp(); if (!p) return;
+            const raw = JSON.stringify({ k: key, t: Date.now(), kind, v });
+            if (raw.length > 60000) return;
+            const id = h32(key);
+            p.setString(PFX + "keep_" + id, raw);
+            const a = idx().filter((x) => x && x.id !== id);
+            a.push({ id, kind });
+            while (a.length > 15) { const old = a.shift(); p.setString(PFX + "keep_" + old.id, ""); }
+            p.setString(PFX + "keep_idx", JSON.stringify(a));
+        } catch (e) { /* 저장 못 해도 동작엔 영향 없음 */ }
+    };
+    const clearLists = () => {
+        try {
+            const p = sp(); if (!p) return;
+            const a = idx();
+            for (const x of a) if (x.kind === "list") p.setString(PFX + "keep_" + x.id, "");
+            p.setString(PFX + "keep_idx", JSON.stringify(a.filter((x) => x.kind !== "list")));
+        } catch (e) { /* 넘어감 */ }
+    };
+    const base = (self) => { try { return String(self.getBaseUrl ? self.getBaseUrl() : self.baseUrl || ""); } catch (e) { return ""; } };
+    const wrapList = (name) => {
+        const fn = ext[name];
+        if (typeof fn !== "function") return;
+        ext[name] = async function (page) {
+            const key = name + "|" + base(this) + "|" + page;
+            const hit = get(key, 300000);
+            if (hit) return hit;
+            const r = await fn.apply(this, arguments);
+            if (r && Array.isArray(r.list) && r.list.length) put(key, r, "list");
+            return r;
+        };
+    };
+    wrapList("getPopular");
+    wrapList("getLatestUpdates");
+    const detail = ext.getDetail;
+    if (typeof detail === "function") {
+        ext.getDetail = async function (url) {
+            const key = "detail|" + base(this) + "|" + String(url);
+            const hit = get(key, 180000);
+            if (hit) return hit;
+            const d = await detail.apply(this, arguments);
+            if (d && ((Array.isArray(d.chapters) && d.chapters.length) || (Array.isArray(d.episodes) && d.episodes.length))) put(key, d, "detail");
+            return d;
+        };
+    }
+    const search = ext.search;
+    if (typeof search === "function") {
+        ext.search = function (q, page, filters) {
+            try {
+                if ((filters || []).some((f) => f && /탭 규칙|탭에 저장|규칙/.test(String(f.name || "")) && Number(f.state) > 0)) clearLists();
+            } catch (e) { /* 넘어감 */ }
+            return search.apply(this, arguments);
+        };
+    }
+})("tvchak_");
+// ── AWS 인증 미리 연장 (2026-11-30 사용자 "우회가 아니라 인증 유효 시간을 늘린다" → "1 2 진행"): AWS 인증 표시(토큰)는 짧게 끝나고,
+// 브라우저에서는 사이트 화면 속 사이트 자체 장치(AwsWafIntegration.getToken)가 저절로 다시 받아 연장함 — 앱 통신은 스크립트를 못 돌려 연장이 안 됨.
+// → 🛡 줄에서 잰 "보통 유지 시간"의 80% 가 지났을 때 목록 첫 쪽을 열면 숨은 웹뷰로 첫 화면을 잠깐(최대 6초) 열어 그 장치를 실행(체크칸·우회 없음, 사람이 보고 있을 때와 같음).
+// 효과가 없으면(장치 없음·실패 두 번) 하루 쉼. 결과는 🛡 줄 끝에 "미리 연장 N번".
+(function (get, set, home) {
+    const ext = DefaultExtension.prototype;
+    const med = () => { let a = []; try { a = JSON.parse(get("kept", "[]")).filter((x) => x > 0).sort((x, y) => x - y); } catch (e) { a = []; } return a.length ? a[Math.floor(a.length / 2)] : 0; };
+    const script = "(function(){var done=false;function send(x){if(done)return;done=true;window.flutter_inappwebview.callHandler('setResponse',x);}" +
+        "function go(){try{if(window.AwsWafIntegration&&typeof AwsWafIntegration.getToken==='function'){AwsWafIntegration.getToken().then(function(t){send('ok:'+(t?String(t).length:0));},function(){send('fail');});return true;}}catch(e){}return false;}" +
+        "if(go())return;var n=0;var t=setInterval(function(){n++;if(go()){clearInterval(t);return;}if(n>16){clearInterval(t);send('none');}},300);})();";
+    const refresh = async function (self) {
+        if (typeof evaluateJavascriptViaWebview !== "function" || get("wait", "") === "1") return;
+        const m = med(), pass = Number(get("pass_at", "0")) || 0, now = Date.now();
+        if (!m || !pass || now - pass < m * 60000 * 0.8) return;
+        if (now - (Number(get("pre_at", "0")) || 0) < Math.max(60000, m * 30000)) return;
+        if (now < (Number(get("pre_off_until", "0")) || 0)) return;
+        set("pre_at", String(now));
+        let r = null;
+        try { r = await Promise.race([evaluateJavascriptViaWebview(home(self), {}, [script], 6), new Promise((ok) => setTimeout(() => ok(null), 6500))]); } catch (e) { r = null; }
+        const res = String(r || "");
+        if (/^ok:[1-9]/.test(res)) {
+            set("pass_at", String(Date.now()));
+            set("pre_ok", String((Number(get("pre_ok", "0")) || 0) + 1));
+            set("pre_fail", "0");
+        } else {
+            const f = (Number(get("pre_fail", "0")) || 0) + 1;
+            set("pre_fail", String(f));
+            if (f >= 2 || res === "none") { set("pre_off_until", String(Date.now() + 86400000)); set("pre_fail", "0"); }
+        }
+        set("pre_last", res === "none" ? "사이트에 연장 장치 없음" : /^ok:/.test(res) ? "성공" : "실패");
+    };
+    for (const name of ["getPopular", "getLatestUpdates"]) {
+        const fn = ext[name];
+        if (typeof fn !== "function") continue;
+        ext[name] = async function (page) {
+            if (Number(page) === 1) { try { await refresh(this); } catch (e) { /* 연장 못 해도 목록은 그대로 */ } }
+            return fn.apply(this, arguments);
+        };
+    }
+    const filters = ext.getFilterList;
+    ext.getFilterList = function () {
+        const list = filters.call(this);
+        const ok = Number(get("pre_ok", "0")) || 0, last = get("pre_last", "");
+        if (!ok && !last) return list;
+        return list.map((f) => f && f.type_name === "HeaderFilter" && /^🛡 마지막 인증/.test(String(f.name || "")) ? Object.assign({}, f, { name: f.name + " · 미리 연장 " + ok + "번" + (last && last !== "성공" ? " (마지막: " + last + ")" : "") }) : f);
+    };
+})(
+    (k, d) => { try { return String(new SharedPreferences().getString("tvchak_auth_" + k, d) ?? d); } catch (e) { return d; } },
+    (k, v) => { try { new SharedPreferences().setString("tvchak_auth_" + k, String(v)); } catch (e) { /* 저장 실패 */ } },
+    (self) => self.getBaseUrl() + "/"
+);
+// ── 웹뷰의 진짜 브라우저 표시 (2026-11-30 사용자 "1 3 진행" — 인증 유효 시간을 끝까지 쓰기): 보안 확인 통과 쿠키는 웹뷰의 브라우저 표시(User-Agent)에 묶임.
+// 확장 코드에 박힌 가짜 표시(Pixel 7 크롬 등)로 보내면 그 요청은 인증이 안 맞음 → 숨은 웹뷰에서 navigator.userAgent 를 한 번 읽어(1주일마다 다시) 저장하고,
+// 표지·고정 표시 모드 등 표시를 넣는 모든 곳에 그 값을 씀(애니요미 WebUa 와 같은 생각). 못 읽으면 예전 값 그대로.
+var WEB_UA_CACHE = null;
+function webUa() {
+    if (WEB_UA_CACHE === null) {
+        WEB_UA_CACHE = "";
+        try { WEB_UA_CACHE = String(new SharedPreferences().getString("webview_ua", "") || ""); } catch (e) { WEB_UA_CACHE = ""; }
+    }
+    return WEB_UA_CACHE;
+}
+function uaFix(h) {
+    const ua = webUa();
+    if (!ua || !h || typeof h !== "object") return h;
+    const out = {};
+    for (const k in h) out[k] = k.toLowerCase() === "user-agent" ? ua : h[k];
+    return out;
+}
+async function webUaLearn() {
+    return; // 2026-12-01 끔: 글자 파일 화면에선 웹뷰 답이 안 와 매번 5초 기다리다 실패(1시간마다) — 한 번도 성공 못 함
+    if (typeof evaluateJavascriptViaWebview !== "function") return;
+    let sp;
+    try { sp = new SharedPreferences(); } catch (e) { return; }
+    if (webUa() && Date.now() - (Number(sp.getString("webview_ua_at", "0")) || 0) < 7 * 86400000) return;
+    if (Date.now() - (Number(sp.getString("webview_ua_try", "0")) || 0) < 3600000) return;
+    sp.setString("webview_ua_try", String(Date.now()));
+    try {
+        const r = await Promise.race([
+            evaluateJavascriptViaWebview("https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json", {}, ["window.flutter_inappwebview.callHandler('setResponse','UA:'+navigator.userAgent);"], 5),
+            new Promise((ok) => setTimeout(() => ok(null), 5500)),
+        ]);
+        const s = String(r || "");
+        if (s.startsWith("UA:") && /^Mozilla\/5\.0 /.test(s.slice(3)) && s.length < 400) {
+            WEB_UA_CACHE = s.slice(3);
+            sp.setString("webview_ua", WEB_UA_CACHE);
+            sp.setString("webview_ua_at", String(Date.now()));
+        }
+    } catch (e) { /* 다음에 다시 */ }
+}
+(function () {
+    const ext = DefaultExtension.prototype;
+    for (const name of ["getHeaders", "headers"]) {
+        const fn = ext[name];
+        if (typeof fn !== "function") continue;
+        ext[name] = function () { return uaFix(fn.apply(this, arguments)); };
+    }
+    for (const name of ["getPopular", "getLatestUpdates"]) {
+        const fn = ext[name];
+        if (typeof fn !== "function") continue;
+        ext[name] = async function (page) {
+            if (Number(page) === 1) { try { await webUaLearn(); } catch (e) { /* 목록은 그대로 */ } }
+            return fn.apply(this, arguments);
+        };
+    }
+})();
+
+// ---------- 실사용 속도 기록 (2026-12-01) ----------
+// 목록·작품·재생(웹툰은 그림)이 3초를 넘기면 단계별 시간 한 줄을 진단 서버로 보냄(화면엔 아무것도 안 바뀜).
+// 사이트·주소 목록(저장소)·웹뷰·그 밖 서버별 요청 수·합계·가장 긴 한 번·실패 코드만(주소의 ? 뒤·작품 제목·검색어는 안 보냄).
+// 같은 단계는 2분에 한 번. 망가요미는 부를 때마다 확장을 새로 띄우므로 한 번 부를 때의 요청만 모임.
+(function (P) {
+    const URL = "https://wc812c4af1e.k8293d9725b.workers.dev", S = mangayomiSources[0];
+    const KEY = "tvchak";
+    const G = globalThis, LOG = (G.__perf = G.__perf || { on: 0, reqs: [] });
+    const host = (u) => (/^https?:\/\/([^/?#:]+)/i.exec(String(u || "")) || [])[1]?.toLowerCase().replace(/^www\./, "") || "";
+    const fam = (h) => h.replace(/\d+/g, "").split(".").slice(-2).join(".");
+    if (!G.__perfPatched && typeof Client === "function") {
+        G.__perfPatched = 1;
+        for (const m of ["get", "post", "head"]) {
+            const f = Client.prototype[m];
+            if (typeof f !== "function") continue;
+            Client.prototype[m] = async function (u) {
+                const h = host(u), t = Date.now();
+                if (!LOG.on || h === host(URL)) return f.apply(this, arguments);
+                try {
+                    const r = await f.apply(this, arguments);
+                    LOG.reqs.push({ h, ms: Date.now() - t, c: Number(r && r.statusCode) || 0 });
+                    return r;
+                } catch (e) { LOG.reqs.push({ h, ms: Date.now() - t, c: -1 }); throw e; }
+            };
+        }
+        if (typeof evaluateJavascriptViaWebview === "function") {
+            const w = evaluateJavascriptViaWebview;
+            G.evaluateJavascriptViaWebview = async function () {
+                const t = Date.now();
+                try { return await w.apply(this, arguments); } finally { if (LOG.on) LOG.reqs.push({ h: "웹뷰", ms: Date.now() - t, c: 0 }); }
+            };
+        }
+    }
+    const sec = (ms) => (ms / 1000).toFixed(1) + "s";
+    function line(base, total, ok, page) {
+        const b = fam(host(base)), g = {};
+        for (const r of LOG.reqs) {
+            const k = r.h === "웹뷰" ? "웹뷰" : r.h && fam(r.h) === b ? "사이트" : /githubusercontent|github\.com/.test(r.h) ? "저장소" : r.h;
+            const x = (g[k] = g[k] || { n: 0, ms: 0, max: 0, bad: {} });
+            x.n++; x.ms += r.ms; x.max = Math.max(x.max, r.ms);
+            if (r.c !== 200 && r.c !== 0) x.bad[r.c === -1 ? "실패" : r.c] = (x.bad[r.c === -1 ? "실패" : r.c] || 0) + 1;
+        }
+        const parts = Object.entries(g).sort((a, c) => c[1].ms - a[1].ms).slice(0, 6).map(([k, x]) =>
+            k + " " + x.n + "회 " + sec(x.ms) + (x.n > 1 ? "(최대 " + sec(x.max) + ")" : "") +
+            (Object.keys(x.bad).length ? " [" + Object.entries(x.bad).map(([c, n]) => c + "×" + n).join(",") + "]" : ""));
+        const sum = Object.values(g).reduce((a, x) => a + x.ms, 0);
+        return "총 " + sec(total) + (ok ? "" : " (오류)") + (page ? " · 쪽" + page : "") + " · " + (parts.join(" · ") || "요청 없음") +
+            " · 요청 밖 " + sec(Math.max(0, total - sum));
+    }
+    const stages = [["getPopular", "목록"], ["getLatestUpdates", "최신"], ["search", "검색"], ["getDetail", "작품"], ["getVideoList", "재생"], ["getPageList", "그림"]];
+    for (const [name, stage] of stages) {
+        const f = P[name];
+        if (typeof f !== "function") continue;
+        P[name] = async function (...a) {
+            if (LOG.on) return f.apply(this, a); // 안쪽에서 다시 부른 것은 바깥 한 번으로만 잼
+            LOG.on = 1; LOG.reqs = [];
+            const t0 = Date.now(); let ok = true;
+            try { return await f.apply(this, a); }
+            catch (e) { ok = false; throw e; }
+            finally {
+                LOG.on = 0;
+                const total = Date.now() - t0;
+                if (total >= 3000 && KEY) {
+                    try {
+                        const sp = new SharedPreferences(), now = Date.now();
+                        let last = {}; try { last = JSON.parse(sp.getString("perf_last", "{}")) || {}; } catch (_) {}
+                        if (now - (last[stage] || 0) > 120000) {
+                            last[stage] = now; sp.setString("perf_last", JSON.stringify(last));
+                            let base = S.baseUrl; try { base = String((typeof this.getBaseUrl === "function" && (await this.getBaseUrl())) || base); } catch (_) {}
+                            const pg = name === "getPopular" || name === "getLatestUpdates" || name === "search" ? Number(name === "search" ? a[1] : a[0]) || 0 : 0;
+                            const m = line(base, total, ok, pg);
+                            await Promise.race([new Client().post(URL + "/d", { "Content-Type": "application/json" }, { k: KEY, v: S.version, a: "mg", s: "속도·" + stage, m }), new Promise((r) => setTimeout(r, 1500))]);
+                        }
+                    } catch (_) { /* 기록 못 해도 동작엔 영향 없음 */ }
+                }
+            }
+        };
+    }
+})(DefaultExtension.prototype);
+
+// ---------- 진단 기록·대신 받아 오기 (2026-11-30) ----------
+// 오류가 나면 짧은 진단 한 줄(단계·오류 글, 주소의 ? 뒤는 지움)을 보냄 — 같은 오류는 10분에 한 번, 최대 1.5초.
+// 인기 1쪽을 열 때(10분에 한 번) 개발자가 맡긴 "이 주소 받아 와"가 있으면 이 확장 사이트 주소만 받아 올림(쿠키·개인 정보 없음).
+(function (P) {
+    const DIAG_URL = "https://wc812c4af1e.k8293d9725b.workers.dev", DIAG_KEY = "tvchak", S = mangayomiSources[0], TO = { to: 1 };
+    const race = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(TO), ms))]);
+    const sp = () => { try { return new SharedPreferences(); } catch (_) { return null; } };
+    const gs = (k, d) => { try { const v = sp()?.getString("diag_" + k, d); return v == null ? d : String(v); } catch (_) { return d; } };
+    const ss = (k, v) => { try { sp()?.setString("diag_" + k, String(v)); } catch (_) {} };
+    const clean = (s) => String(s || "").replace(/\?[^\s\]\)"'<>]*/g, "?…").replace(/[A-Za-z0-9_\-]{48,}/g, "…").slice(0, 600);
+    const host = (u) => (/^https?:\/\/([^/?#:]+)/i.exec(String(u || "")) || [])[1]?.toLowerCase().replace(/^www\./, "") || "";
+    const fam = (h) => h.replace(/\d+/g, "").split(".").slice(-2).join(".");
+    const seen = {}, ORIG = {};
+    async function base(self) {
+        try { if (typeof self.getBaseUrl === "function") return String(await self.getBaseUrl()); } catch (_) {}
+        try { if (self.baseUrl) return String(self.baseUrl); } catch (_) {}
+        return S.baseUrl;
+    }
+    const cl = (self) => { try { return self.client || new Client(); } catch (_) { return new Client(); } };
+    async function send(self, stage, e) {
+        try {
+            const m = clean(e && e.message ? e.message : e), id = stage + "|" + m.slice(0, 80), now = Date.now();
+            let last = {}; try { last = JSON.parse(gs("last", "{}")); } catch (_) {}
+            if (now - (seen[id] || last[id] || 0) < 600000) return;
+            seen[id] = now; last[id] = now;
+            for (const k of Object.keys(last)) if (now - last[k] > 600000) delete last[k];
+            ss("last", JSON.stringify(last));
+            await race(new Client().post(DIAG_URL + "/d", { "Content-Type": "application/json" }, { k: DIAG_KEY, v: S.version, a: "mg", s: stage, m }), 1500);
+        } catch (_) {}
+    }
+    async function tasks(self, listP, t0) {
+        try {
+            // 망가요미는 목록을 40초까지만 기다림 → 목록이 이미 20초 넘게 걸렸으면 받아 오기는 다음 기회로(맡긴 일은 서버에 그대로 남음)
+            if (Date.now() - t0 > 20000) return;
+            const r = await race(listP, 1500);
+            if (r === TO || Number(r.statusCode) !== 200) return;
+            const list = (JSON.parse(r.body).tasks || []).slice(0, 1), b = host(await base(self));
+            for (const t of list) {
+                // 2026-12-01: "ext:popular:1"·"ext:latest:1"·"ext:search:검색어" = 사이트 화면 대신 이 확장의 목록 기능 결과(이름·주소)를 올림
+                // (확장이 보안 확인을 웹뷰로 통과하므로 AWS·Cloudflare 사이트도 비교 가능, 최대 15초)
+                const em = /^ext:(popular|latest|search):?([\s\S]*)$/.exec(String(t.url || ""));
+                if (em) {
+                    const t1 = Date.now(); let out;
+                    try {
+                        const fn = em[1], arg = em[2];
+                        const run = fn === "search" ? ORIG.search.call(self, arg, 1, []) : fn === "latest" ? ORIG.getLatestUpdates.call(self, Number(arg) || 1) : ORIG.getPopular.call(self, Number(arg) || 1);
+                        const r = await race(run, 15000);
+                        out = r === TO ? { e: "15초 시간 초과" } : { s: 200, u: t.url, h: {}, b: JSON.stringify(((r && r.list) || []).map((x) => [x.name, x.link])) };
+                    } catch (e) { out = { e: String((e && e.message) || e).slice(0, 300) }; }
+                    out.ms = Date.now() - t1; out.a = "mg";
+                    await race(new Client().post(DIAG_URL + "/r/" + t.id + "?k=" + DIAG_KEY, { "Content-Type": "application/json" }, out), 4000);
+                    continue;
+                }
+                const h = host(t.url);
+                if (!h || !(h === b || fam(h) === fam(b))) continue;
+                const t0 = Date.now(); let out;
+                try {
+                    let base0 = {}; try { if (typeof self.getHeaders === "function") base0 = self.getHeaders(t.url) || {}; } catch (_) { base0 = {}; }
+                    const hd = { ...base0, ...(t.h || {}) };
+                    const x = await race(cl(self).get(t.url, hd), 6000);
+                    if (x === TO) out = { e: "6초 시간 초과" };
+                    else {
+                        const keep = {};
+                        for (const [k, v] of Object.entries(x.headers || {})) if (!/cookie|authorization/i.test(k)) keep[k] = String(v).slice(0, 300);
+                        out = { s: Number(x.statusCode), u: String(x.request?.url || t.url), h: keep, b: String(x.body || "").slice(0, 800000) };
+                    }
+                } catch (e) { out = { e: String(e && e.message || e).slice(0, 300) }; }
+                out.ms = Date.now() - t0; out.a = "mg";
+                await race(new Client().post(DIAG_URL + "/r/" + t.id + "?k=" + DIAG_KEY, { "Content-Type": "application/json" }, out), 4000);
+            }
+        } catch (_) {}
+    }
+    for (const [name, stage] of [["getPopular", "목록"], ["getLatestUpdates", "최신"], ["search", "검색"], ["getDetail", "작품"], ["getVideoList", "재생"]]) {
+        const f = P[name];
+        if (typeof f !== "function") continue;
+        ORIG[name] = f;
+        P[name] = async function (...a) {
+            let listP = null; const t0 = Date.now();
+            if (name === "getPopular" && Number(a[0]) === 1 && Date.now() - Number(gs("t_at", "0")) > 600000) {
+                ss("t_at", Date.now());
+                try { listP = new Client().get(DIAG_URL + "/t?k=" + DIAG_KEY, {}); } catch (_) {}
+            }
+            try {
+                const r = await f.apply(this, a);
+                if (listP) await tasks(this, listP, t0);
+                return r;
+            } catch (e) {
+                await send(this, stage, e);
+                if (listP) await tasks(this, listP, t0);
+                throw e;
+            }
+        };
+    }
+})(DefaultExtension.prototype);

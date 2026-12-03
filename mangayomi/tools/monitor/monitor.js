@@ -144,6 +144,46 @@ function hostNewer(a, b) {
 }
 
 /**
+ * 휴대폰 감시 (2026-11-30): 해외에서 막혀 여기서 못 보는 사이트는 진단 서버가 매일 휴대폰 확장에 "지금 주소 첫 화면 받아 와"를 맡기고,
+ * 결과 요약(HTTP·최종 주소·진짜 화면 표시)만 공개 입구 /s 로 내보냄. 3일 안의 결과가 진짜 화면이고 최종 주소가 지금보다 새 번호면 domains.json 을 고침.
+ */
+async function checkPhone() {
+    const file = path.join(ROOT, "domains.json");
+    const dir = path.join(ROOT, "mangayomi/javascript/anime/src/ko");
+    let url = "";
+    try {
+        url = fs.readdirSync(dir).map((f) => /DIAG_URL\s*=\s*"([^"]+)"/.exec(fs.readFileSync(path.join(dir, f), "utf8"))?.[1]).find(Boolean) || "";
+    } catch (e) {
+        url = "";
+    }
+    if (!url || !fs.existsSync(file)) return;
+    let sites = {};
+    try {
+        sites = (await (await withTimeout(fetch(url + "/s"), 15000, "휴대폰 감시")).json()).sites || {};
+    } catch (e) {
+        console.log(`[휴대폰 감시] 요약 못 받음: ${e.message}`);
+        return;
+    }
+    const plainHost = (u) => String(u || "").replace(/^https?:\/\//, "").replace(/[/?#].*$/, "").replace(/^www\./, "").toLowerCase();
+    for (const [dk, r] of Object.entries(sites)) {
+        if (!r) continue;
+        const age = (Date.now() - Number(r.t || 0)) / 3600000;
+        const state = r.ok ? "진짜 화면" : r.challenge ? "보안 확인 화면" : r.e ? `오류 ${r.e}` : `HTTP ${r.s}`;
+        console.log(`[휴대폰 감시] ${dk} ${age.toFixed(0)}시간 전 ${r.a || ""} → ${r.host || "-"} ${state} (${r.ms ?? "-"}ms)`);
+        if (age > 72 || !r.ok || !r.host) continue;
+        const data = JSON.parse(fs.readFileSync(file, "utf8"));
+        const cur = (data.domains[dk] || {}).baseUrl || "";
+        const curHost = plainHost(cur);
+        if (!curHost || r.host === curHost || !hostNewer(r.host, curHost)) continue;
+        const to = "https://" + r.host;
+        data.domains[dk] = { ...(data.domains[dk] || {}), baseUrl: to, updated: new Date(Date.now() + 9 * 3600000).toISOString().substring(0, 10) };
+        fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
+        if (!summary.changedFiles.includes("domains.json")) summary.changedFiles.push("domains.json");
+        summary.domainChanges.push({ name: dk + " (휴대폰 감시)", from: cur, to, files: ["domains.json"] });
+    }
+}
+
+/**
  * 안내 페이지(텔레그래프·korsite·tvchak.org 등)에 적힌 주소 중 가장 새 주소가 지금 domains.json 주소보다 옛 번호가 아니면 domains.json 을 고침.
  * verify 가 있으면 그 주소 첫 화면이 200 + 표시 글자일 때만(미미티비 "다음 주소"처럼 미리 적힌 주소 거름, 해외에서 열리는 사이트만),
  * 없으면(해외 차단 사이트) 그대로 적음 — 확장이 휴대폰에서 진짜 사이트인지 확인한 뒤에만 씀
@@ -267,7 +307,36 @@ function prefsFor(name) {
     return state.prefs[name];
 }
 
+// depth "alive": 해외(GitHub)에서 막히는 사이트는 목록까지 볼 수 없으니 "사이트가 살아 있는지"만 봄 (2026-11-25 애니24, 사용자 "2번 진행")
+// 200 이나 해외 차단 응답(Cloudflare 1005 등 403)이 오면 정상(살아 있음), 연결 실패·5xx·그 밖의 코드는 문제
+async function runAlive(item) {
+    let base = item.url || "";
+    try {
+        const d = JSON.parse(fs.readFileSync(path.join(ROOT, "domains.json"), "utf8")).domains[item.key];
+        if (d && d.baseUrl) base = d.baseUrl;
+    } catch (e) {}
+    if (!base) throw new Error("확인할 주소 없음");
+    let res;
+    let body = "";
+    try {
+        res = await fetch(base.replace(/\/$/, "") + "/", {
+            headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36" },
+            redirect: "manual",
+            signal: AbortSignal.timeout(20000),
+        });
+        body = (await res.text()).substring(0, 3000);
+    } catch (e) {
+        throw new Error(`연결 실패 (${base.replace(/^https?:\/\//, "")}) ${String(e && e.cause && e.cause.code || e && e.message || e).substring(0, 60)}`);
+    }
+    const host = base.replace(/^https?:\/\//, "");
+    if (res.status === 200) return `${host} 열림 (HTTP 200)`;
+    const blocked = res.status === 403 && /error code: 10(05|06|09|20)|Sorry, you have been blocked|Access denied/i.test(body);
+    if (blocked) return `${host} 살아 있음 (해외 접속 차단 응답 — 목록·회차는 휴대폰에서만 확인 가능)`;
+    throw new Error(`${host} HTTP ${res.status}${res.headers.get("location") ? " → " + res.headers.get("location") : ""}`);
+}
+
 async function runHealth(item) {
+    if (item.depth === "alive") return runAlive(item);
     const { ext } = loadExtension(path.join(ROOT, item.file), prefsFor(item.name));
     const T = 120000;
     const popular = await withTimeout(ext.getPopular(1), T, "목록");
@@ -343,6 +412,7 @@ function writeStatus() {
 (async () => {
     if (mode === "all" || mode === "domains") await checkDomains();
     if (mode === "all" || mode === "domains") await checkGuides();
+    if (mode === "all" || mode === "domains") await checkPhone();
     if (mode === "all" || mode === "health") await checkHealth();
     writeStatus();
     if (mode === "all") state.lastRun = { mode, at: new Date().toISOString() };
