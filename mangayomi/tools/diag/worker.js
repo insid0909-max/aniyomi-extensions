@@ -58,6 +58,25 @@ async function body(req, max) {
   if (t.length > max) throw 413;
   try { return JSON.parse(t); } catch (e) { throw 400; }
 }
+// GitHub 점검 깨우기 (2026-12-04, 사용자 "진행"): GitHub 이 "30분마다" 예약을 몇 시간씩 미뤄서 상태판·주소 확인이 늦음 →
+// 이 서버가 정해진 시각에 그 작업들을 바로 시작시킴(workflow_dispatch). 토큰은 서버 비밀값 GH_TOKEN(저장소 Actions 실행 권한만) —
+// 없으면 아무것도 안 함. 저장 공간(KV)은 쓰지 않음. :07·:37 = 애니 합친 목록·웹툰 주소 빠른 확인(늦은 하루 점검도 이 작업이 대신 시작),
+// :22·:52 = 상태판(앞 작업 결과를 받아 만듦)
+const WAKE_CRON = "7,22,37,52 * * * *";
+const GH_OWNER = "insid0909-max";
+async function wake(env, at) {
+  const tok = String(env.GH_TOKEN || "").trim();
+  if (!tok) return;
+  const min = new Date(at || Date.now()).getUTCMinutes();
+  const jobs = min % 30 === 7
+    ? [["aniyomi-extensions", "combined-index.yml", "master"], ["aniyomi-manga-extensions", "quick-domains.yml", "main"]]
+    : [["my-ext", "status.yml", "main"]];
+  await Promise.all(jobs.map(([repo, wf, ref]) => fetch(`https://api.github.com/repos/${GH_OWNER}/${repo}/actions/workflows/${wf}/dispatches`, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + tok, Accept: "application/vnd.github+json", "User-Agent": "wake", "Content-Type": "application/json" },
+    body: JSON.stringify({ ref }),
+  }).catch(() => null)));
+}
 export default {
   async fetch(req, env) {
     const u = new URL(req.url), p = u.pathname;
@@ -102,6 +121,7 @@ export default {
     return J({ e: "nf" }, 404);
   },
   async scheduled(event, env, ctx) {
+    if (event.cron === WAKE_CRON) return ctx.waitUntil(wake(env, event.scheduledTime));
     const cfg = (await env.KV.get("cfg", { type: "json" })) || { on: true };
     if (cfg.on) ctx.waitUntil(plan(env));
   },
