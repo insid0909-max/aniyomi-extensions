@@ -77,6 +77,17 @@
    "depth": "list",
    "allowEmpty": true,
    "key": "livesports2"
+  },
+  {
+   "name": "티비위키 (망가요미)",
+   "file": "mangayomi/javascript/anime/src/ko/tvwiki.js",
+   "depth": "detail",
+   "key": "tvwiki"
+  },
+  {
+   "name": "링크애니 (망가요미)",
+   "file": "mangayomi/javascript/anime/src/ko/linkani.js",
+   "key": "linkani"
   }
  ]
 }

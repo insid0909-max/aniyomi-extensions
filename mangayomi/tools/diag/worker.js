@@ -29,11 +29,16 @@ async function plan(env) {
 async function summarize(env, id, k, j) {
   const w = await env.KV.get("w:" + id, { type: "json" });
   if (!w) return;
-  const b = String(j.b || ""), host = (/^https?:\/\/([^/?#:]+)/i.exec(String(j.u || "")) || [])[1] || "";
+  // 응답에 charset 이 없으면 망가요미가 글자를 Latin-1 로 넘겨 한글이 깨짐(애니라이프) → UTF-8 로 되돌려 표시 글자 확인 (2026-12-04)
+  const b = fixUtf8(String(j.b || "")), host = (/^https?:\/\/([^/?#:]+)/i.exec(String(j.u || "")) || [])[1] || "";
   const sum = { t: Date.now(), dk: w.dk, k, base: w.base, s: j.s ?? null, host: host.toLowerCase(), ok: Number(j.s) === 200 && new RegExp(w.mark, "i").test(b),
-    challenge: CHALLENGE.test(b.slice(0, 20000)), len: b.length, ms: j.ms ?? null, e: cut(j.e, 200), a: cut(j.a, 4) };
+    challenge: CHALLENGE.test(b.slice(0, 20000)) || (Number(j.s) === 202 && b.length < 3000), len: b.length, ms: j.ms ?? null, e: cut(j.e, 200), a: cut(j.a, 4) };
   await env.KV.put("sum:" + w.dk, JSON.stringify(sum), { expirationTtl: 30 * 86400 });
   await env.KV.delete("w:" + id);
+}
+function fixUtf8(s) {
+  if (!/[\u00c0-\u00ff][\u0080-\u00bf]/.test(s.slice(0, 20000)) || /[^\u0000-\u00ff]/.test(s)) return s;
+  try { return new TextDecoder("utf-8", { fatal: false }).decode(Uint8Array.from(s, (c) => c.charCodeAt(0))); } catch (e) { return s; }
 }
 const H = { "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" };
 const J = (o, c = 200) => new Response(JSON.stringify(o), { status: c, headers: { ...H, "Content-Type": "application/json" } });

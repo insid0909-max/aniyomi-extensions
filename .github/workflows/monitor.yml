@@ -46,11 +46,12 @@ jobs:
           fi
 
       - name: Install
-        run: cd "$MONITOR_DIR" && npm install --no-save --silent linkedom@0.18
+        run: cd "$MONITOR_DIR" && npm install --no-save --silent linkedom@0.18 playwright-core@1.48.2
 
       - name: Run monitor
         env:
           REPO_ROOT: ${{ github.workspace }}
+          CHROME_CHANNEL: chrome
         run: |
           MODE="${{ inputs.mode }}"
           if [ -z "$MODE" ]; then MODE=all; fi
