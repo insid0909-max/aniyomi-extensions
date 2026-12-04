@@ -332,7 +332,10 @@ async function runAlive(item) {
     if (res.status === 200) return `${host} 열림 (HTTP 200)`;
     const blocked = res.status === 403 && /error code: 10(05|06|09|20)|Sorry, you have been blocked|Access denied/i.test(body);
     if (blocked) return `${host} 살아 있음 (해외 접속 차단 응답 — 목록·회차는 휴대폰에서만 확인 가능)`;
-    throw new Error(`${host} HTTP ${res.status}${res.headers.get("location") ? " → " + res.headers.get("location") : ""}`);
+    // 무엇이 왔는지 알 수 있게 Cloudflare 표시·응답 앞부분을 붙임 (2026-12-04)
+    const cf = res.headers.get("cf-mitigated") ? ` cf-mitigated=${res.headers.get("cf-mitigated")}` : "";
+    const peek = body.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().substring(0, 60);
+    throw new Error(`${host} HTTP ${res.status}${res.headers.get("location") ? " → " + res.headers.get("location") : ""}${cf}${peek ? " [" + peek + "]" : ""}`);
 }
 
 async function runHealth(item) {
