@@ -3,17 +3,27 @@
   "ohli24": {
    "ok": false,
    "msg": "a101.ohli24.net HTTP 403",
-   "checkedAt": "2026-12-03T22:19:05.632Z"
+   "checkedAt": "2026-12-04T05:27:44.583Z"
   },
   "livesports1": {
    "ok": true,
-   "msg": "목록 2개",
-   "checkedAt": "2026-12-03T22:19:06.561Z"
+   "msg": "목록 3개",
+   "checkedAt": "2026-12-04T05:27:45.070Z"
   },
   "livesports2": {
    "ok": true,
-   "msg": "목록 3개",
-   "checkedAt": "2026-12-03T22:19:07.308Z"
+   "msg": "목록 5개",
+   "checkedAt": "2026-12-04T05:27:45.668Z"
+  },
+  "tvwiki": {
+   "ok": true,
+   "msg": "목록 30개, 회차 827개, 연재",
+   "checkedAt": "2026-12-04T05:27:47.393Z"
+  },
+  "linkani": {
+   "ok": true,
+   "msg": "목록 30개, 회차 14개, 영상 1개, 상태 미확인",
+   "checkedAt": "2026-12-04T05:27:49.683Z"
   }
  }
 }
