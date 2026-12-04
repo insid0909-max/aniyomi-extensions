@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.26",
+    "version": "0.2.27",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -1365,6 +1365,10 @@ async function webUaLearn() {
                         out = { s: Number(x.statusCode), u: String(x.request?.url || t.url), h: keep, b: String(x.body || "").slice(0, 800000) };
                     }
                 } catch (e) { out = { e: String(e && e.message || e).slice(0, 300) }; }
+                // 사이트가 중간 주소로 계속 넘기면(넘김 반복) 확장이 실제로 쓰는 단계별 따라가기로 한 번 더 (휴대폰 주소 감시가 늘 실패하던 것, 2026-12-04)
+                if (out.e && /redirect/i.test(out.e) && typeof self.gatePage === "function") {
+                    try { const g = await race(self.gatePage(t.url), 10000); if (g !== TO && g && g.html) out = { s: 200, u: t.url, h: { via: "gate" }, b: String(g.html).slice(0, 800000) }; } catch (_) {}
+                }
                 out.ms = Date.now() - t0; out.a = "mg";
                 await race(new Client().post(DIAG_URL + "/r/" + t.id + "?k=" + DIAG_KEY, { "Content-Type": "application/json" }, out), 4000);
             }
