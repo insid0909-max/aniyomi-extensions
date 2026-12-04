@@ -1,16 +1,5 @@
 {
- "changedFiles": [
-  "domains.json"
- ],
- "domainChanges": [
-  {
-   "name": "후후티비",
-   "from": "https://nd.hoohootv483.xyz",
-   "to": "https://nk.hoohootv483.xyz",
-   "files": [
-    "domains.json"
-   ]
-  }
- ],
+ "changedFiles": [],
+ "domainChanges": [],
  "notes": []
 }
