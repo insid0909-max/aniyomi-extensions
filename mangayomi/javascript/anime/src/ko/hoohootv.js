@@ -1,14 +1,14 @@
 const mangayomiSources = [{
     "name": "후후티비",
     "lang": "ko",
-    "baseUrl": "https://pb.hoohootv483.xyz",
+    "baseUrl": "https://pf.hoohootv483.xyz",
     "apiUrl": "",
     "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/tvroom/res/mipmap-xxhdpi/tv_icon.png",
     "typeSource": "single",
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.28",
+    "version": "0.2.29",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
