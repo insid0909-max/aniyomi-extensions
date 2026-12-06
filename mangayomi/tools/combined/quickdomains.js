@@ -80,12 +80,12 @@ async function answers(host) {
     fs.writeFileSync(domainsFile, JSON.stringify(data, null, indent ? indent[1].length : 2) + "\n");
     if (logFile && fs.existsSync(logFile) && logJs) {
         try {
-            const { addNote, render } = require(path.resolve(logJs));
+            const { addNote, render, writeAll } = require(path.resolve(logJs));
             const log = JSON.parse(fs.readFileSync(logFile, "utf8"));
             const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
             for (const c of changes) if (log.items && log.items[c.key]) addNote(log, c.key, day, `기본 주소 ${c.to} 로 자동 변경 (${c.why}, 30분 확인)`);
             fs.writeFileSync(logFile, JSON.stringify(log, null, 1) + "\n");
-            if (mdFile) fs.writeFileSync(mdFile, render(log));
+            if (mdFile) { if (writeAll) writeAll(log, mdFile, path.dirname(path.resolve(domainsFile || mdFile))); else fs.writeFileSync(mdFile, render(log)); }
         } catch (e) {
             console.log("업데이트 내역 적기 실패:", e.message);
         }

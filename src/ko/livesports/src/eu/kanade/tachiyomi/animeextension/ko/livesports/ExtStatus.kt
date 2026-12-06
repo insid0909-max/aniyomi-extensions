@@ -89,7 +89,7 @@ internal object ExtStatus {
             val text = o.optString("t").trim()
             // 망가요미에만 해당하는 내역은 애니요미에서 건너뜀
             if (text.isEmpty() || (key != "samsungtvplus" && text.startsWith("망가요미"))) null else "📝 ${o.optString("d").drop(5).replace('-', '.')} $text"
-        }.take(if (key == "samsungtvplus") 3 else 1) // 필터가 지저분해 보여 마지막 1개만 (사용자, 2026-11-03)
+        }.take(3) // 최근 3개 (사용자 2026-12-06 "3 진행" — 11-03 에는 1개로 줄였었음)
     }
 
     /** 상태 줄이 없는 소스: 업데이트 내역만 필터 맨 앞에 (내역이 없으면 그대로) */
