@@ -236,13 +236,12 @@ function noteDomainChange(site, to) {
     const file = path.join(ROOT, "changelog.json");
     if (!fs.existsSync(file)) return [];
     try {
-        const { render, addNote } = require("./changelog.js");
+        const { writeAll, addNote } = require("./changelog.js");
         const data = JSON.parse(fs.readFileSync(file, "utf8"));
         const day = new Date(Date.now() + 9 * 3600000).toISOString().substring(0, 10);
         for (const key of site.noteKeys || [site.key]) addNote(data, key, day, `기본 주소 ${to.replace("https://", "")} 로 자동 변경`);
         fs.writeFileSync(file, JSON.stringify(data, null, 1) + "\n");
-        fs.writeFileSync(path.join(ROOT, "업데이트내역.md"), render(data));
-        const rel = ["changelog.json", "업데이트내역.md"];
+        const rel = ["changelog.json", ...writeAll(data, path.join(ROOT, "업데이트내역.md"), ROOT)];
         for (const f of rel) if (!summary.changedFiles.includes(f)) summary.changedFiles.push(f);
         return rel;
     } catch (e) {
