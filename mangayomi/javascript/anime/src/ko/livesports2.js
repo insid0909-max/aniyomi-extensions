@@ -1,14 +1,14 @@
 const mangayomiSources = [{
     "name": "실시간스포츠2",
     "lang": "ko",
-    "baseUrl": "https://www.tongtv.net",
+    "baseUrl": "https://www.tongtv01.net",
     "apiUrl": "",
     "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/tvroom/res/mipmap-xxhdpi/tv_icon.png",
     "typeSource": "single",
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": true,
-    "version": "0.1.24",
+    "version": "0.1.25",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/livesports2.js"

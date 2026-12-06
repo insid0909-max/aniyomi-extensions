@@ -1,14 +1,14 @@
 const mangayomiSources = [{
     "name": "코티비씨",
     "lang": "ko",
-    "baseUrl": "https://k07.kotbc2.com",
+    "baseUrl": "https://k11.kotbc2.com",
     "apiUrl": "",
     "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/tvroom/res/mipmap-xxhdpi/tv_icon.png",
     "typeSource": "single",
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.27",
+    "version": "0.1.28",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/kotbc.js"

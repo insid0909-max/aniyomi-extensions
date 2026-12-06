@@ -1,14 +1,14 @@
 const mangayomiSources = [{
     "name": "애니위크",
     "lang": "ko",
-    "baseUrl": "https://aniweek.com",
+    "baseUrl": "https://a101.aniweek.com",
     "apiUrl": "",
     "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/tvroom/res/mipmap-xxhdpi/tv_icon.png",
     "typeSource": "single",
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.6",
+    "version": "0.1.7",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/aniweek.js"
