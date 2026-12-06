@@ -61,10 +61,14 @@ jobs:
           git checkout -q -B quick origin/master
           OUT=$(node mangayomi/tools/combined/quickdomains.js domains.json mangayomi/tools/monitor/config.json changelog.json 업데이트내역.md mangayomi/tools/monitor/changelog.js) || true
           echo "$OUT"
+          # 색인 baseUrl 도 주소 목록과 맞춤 (망가요미 웹뷰 버튼이 색인 주소를 씀 — 옛 주소면 작품 대신 홈으로 감, 2026-12-06)
+          SB=$(node mangayomi/tools/combined/syncbase.js mangayomi/anime_index.json domains.json mangayomi/javascript/anime/src/ko) || true
+          echo "$SB"
+          if echo "$SB" | grep -q CHANGED; then OUT="$OUT"$'\n'"$SB"; fi
           if echo "$OUT" | grep -q CHANGED; then
             git config user.name "insid0909-max"
             git config user.email "266083559+insid0909-max@users.noreply.github.com"
-            git add domains.json changelog.json 업데이트내역.md
+            git add domains.json changelog.json 업데이트내역.md mangayomi/anime_index.json
             git commit -q -m "사이트 주소 자동 갱신 (30분 확인): $(echo "$OUT" | grep '^바꿈' | sed 's/^바꿈 //' | tr '\n' ' ')"
             git push -q origin HEAD:master || echo "푸시 실패 (다음 차례에 다시)"
           fi
