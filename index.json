@@ -254,7 +254,7 @@
   "hasCloudflare": true,
   "sourceCodeUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-manga-extensions/gh-pages/mangayomi/blacktoon.js",
   "apiUrl": "",
-  "version": "0.3.99",
+  "version": "0.4.1",
   "isManga": true,
   "itemType": 0,
   "isFullData": false,
