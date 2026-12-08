@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.29",
+    "version": "0.2.30",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -907,7 +907,9 @@ DefaultExtension.prototype.gateOn = function (U) {
     // 0.2.24 (2026-12-02): 작품 화면은 사이트가 다른 주소로 넘겼다 돌려보내 앱 기본 통신이 매번 넘김 반복 오류(약 7.8초)로 실패하고
     // 한 단계씩 따라가기(약 1초)로만 받아짐(속도 기록: 작품 16.5초 = 실패 7.8초 ×2 + 따라가기). 이 길이 6시간 안에 성공했으면 작품 화면은 이 길부터
     // (실패하면 원래 순서로 — 빠른 길을 먼저 쓰는 것, 목록·회차 재생 화면은 해당 없음)
-    return /\/detail\//.test(String(U || "")) && !/[?&]episode=/.test(String(U || "")) && Date.now() - (Number(this.pref("gate_ok_at", "0")) || 0) < 3 * 86400000; // 0.2.25: 6시간 → 3일 (앱 쓰는 간격이 6시간보다 길어 그날 첫 작품이 늘 7초 실패를 거쳤음, 기록 12-02 21:25·12-03 05:36)
+    // 0.2.30 (2026-12-08): 회차(재생) 화면도 같음 — 속도 기록(12-07·12-08 재생 3번 모두): 회차 화면 첫 요청이 넘김 반복으로 7~8초 실패([실패×1]) 뒤
+    // 따라가기(302→200)로 받아져 재생이 10~17초. 작품 화면처럼 이 길이 3일 안에 성공했으면 회차 화면도 이 길부터(실패하면 원래 순서)
+    return /\/detail\//.test(String(U || "")) && Date.now() - (Number(this.pref("gate_ok_at", "0")) || 0) < 3 * 86400000; // 0.2.25: 6시간 → 3일 (앱 쓰는 간격이 6시간보다 길어 그날 첫 작품이 늘 7초 실패를 거쳤음, 기록 12-02 21:25·12-03 05:36)
 };
 DefaultExtension.prototype.gatePage = async function (U, quick) {
     const c = this._gc || (this._gc = new Client({ useDartHttpClient: true, followRedirects: false, timeout: 8, connectTimeout: 5 }));
