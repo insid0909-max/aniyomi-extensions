@@ -264,6 +264,9 @@ class Linkani : DiagSource("linkani"), ConfigurableAnimeSource {
     }
 
     // ================= 영상 =================
+    // 정해진 길이 안 되면 숨은 화면으로 이 회차 화면을 열어 영상 주소를 잡음 (DiagSource)
+    override fun sniffPage(episode: SEpisode): String = baseUrl + episode.url
+
     override suspend fun diagVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
         val pageUrl = baseUrl + episode.url
         val html = client.newCall(GET(pageUrl, h())).execute().use { res ->

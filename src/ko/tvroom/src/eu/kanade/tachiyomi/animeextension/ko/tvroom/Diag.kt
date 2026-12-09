@@ -7,6 +7,8 @@ import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -36,7 +38,29 @@ abstract class DiagSource(private val diagKey: String) : AnimeHttpSource() {
 
     final override suspend fun getEpisodeList(anime: SAnime): List<SEpisode> = Diag.guard(diagKey, "회차") { super.getEpisodeList(anime) }
 
-    final override suspend fun getVideoList(episode: SEpisode): List<Video> = Diag.guard(diagKey, "재생") { diagVideoList(episode) }
+    final override suspend fun getVideoList(episode: SEpisode): List<Video> = Diag.guard(diagKey, "재생") {
+        val page = sniffPage(episode) ?: return@guard diagVideoList(episode)
+        // 정해진 길이 안 되면 숨은 화면으로 사이트 플레이어가 부른 영상 주소를 씀 (사이트가 재생 방식을 바꿔도 버티게, 2026-12-09).
+        // 원래 실패는 진단 기록으로 보내 사이트가 바뀐 것을 알 수 있게 함
+        var firstErr: Throwable? = null
+        val first = try {
+            diagVideoList(episode)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Diag.report(diagKey, "재생(웹뷰로 대신)", e)
+            firstErr = e
+            null
+        }
+        if (!first.isNullOrEmpty()) return@guard first
+        val (sniffed, why) = withContext(Dispatchers.IO) {
+            WebSniff.fallback(client, page, "$baseUrl/", headers["User-Agent"], "$name (웹뷰)")
+        }
+        sniffed ?: throw Exception("${firstErr?.message ?: "영상 없음"} · 웹뷰로도 못 찾음 [$why]")
+    }
+
+    /** 정해진 재생 길이 실패했을 때 숨은 화면으로 열 회차 화면 주소. null 이면 쓰지 않음(이미 자기 웹뷰 길이 있는 확장) */
+    open fun sniffPage(episode: SEpisode): String? = null
 
     open suspend fun diagVideoList(episode: SEpisode): List<Video> = super.getVideoList(episode)
 }

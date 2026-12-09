@@ -362,7 +362,51 @@ async function runHealth(item) {
     }
     const videos = await withTimeout(ext.getVideoList(ep.url), T, "영상");
     if (!videos || !videos.length) throw new Error(`영상 주소 0개 (${first.name} ${ep.name})`);
-    return `목록 ${list.length}개, 회차 ${eps.length}개, 영상 ${videos.length}개, ${st}`;
+    if (item.play === false) return `목록 ${list.length}개, 회차 ${eps.length}개, 영상 ${videos.length}개, ${st}`;
+    // 영상 주소만이 아니라 영상 서버가 실제로 열어 주는지까지 (2026-12-09, 사용자 "진행" — Javtiful 처럼 영상 서버가 머리글을 바꿔 막는 경우)
+    let why = "";
+    let abroad = "";
+    for (const v of videos.slice(0, 3)) {
+        const o = await withTimeout(openVideo(v), 60000, "영상 열기").catch((e) => ({ ok: false, msg: String(e.message || e).substring(0, 60) }));
+        if (o.ok) return `목록 ${list.length}개, 회차 ${eps.length}개, 영상 ${videos.length}개(${o.msg}), ${st}`;
+        if (o.abroad) abroad = o.msg;
+        why = o.msg;
+    }
+    if (abroad) return `목록 ${list.length}개, 회차 ${eps.length}개, 영상 ${videos.length}개(영상 서버 해외 차단 — 휴대폰에서만 확인), ${st}`;
+    throw new Error(`영상 주소는 받았지만 안 열림 [${why}] (${first.name} ${ep.name})`);
+}
+
+// 영상 서버에 앞 2바이트만 달라고 하고 머리글만 본 뒤 끊음 (Range 를 무시하고 전체를 보내는 서버도 있음).
+// 403 + Cloudflare 접속 거부(해외 차단)면 abroad
+async function peekVideo(url, headers) {
+    const h = Object.assign({ "Range": "bytes=0-1" }, headers || {});
+    if (!Object.keys(h).some((k) => k.toLowerCase() === "user-agent")) h["User-Agent"] = UA;
+    const res = await fetch(url, { headers: h, redirect: "follow", signal: AbortSignal.timeout(20000) });
+    const type = res.headers.get("content-type") || "";
+    let text = "";
+    if (res.status >= 400 || /mpegurl|text|json/i.test(type)) text = (await res.text()).substring(0, 4000);
+    else await res.body.cancel().catch(() => {});
+    const abroad = res.status === 403 && /error code: 10(05|06|09|20)|Access denied|Sorry, you have been blocked/i.test(text);
+    return { status: res.status, type, text, url: res.url, abroad };
+}
+
+// mp4 는 앞부분, m3u8 은 목록 → (화질 목록이면 첫 화질) → 첫 조각까지
+async function openVideo(v) {
+    const headers = Object.assign({}, v.headers || {});
+    let url = v.url || v.originalUrl;
+    if (!/^https?:/.test(url)) return { ok: true, msg: "앱 안 주소" };
+    for (let i = 0; i < 4; i++) {
+        const r = await peekVideo(url, headers);
+        if (r.status !== 200 && r.status !== 206) return { ok: false, abroad: r.abroad, msg: `${i ? "영상 조각" : "영상"} HTTP ${r.status}` };
+        if (!/^#EXTM3U/.test(r.text.trim())) {
+            if (/text\/html|json/i.test(r.type)) return { ok: false, msg: "영상 대신 화면이 옴" };
+            return { ok: true, msg: i ? `HLS 조각 ${r.status}` : `영상 ${r.status}` };
+        }
+        const line = r.text.split(/\r?\n/).find((l) => l.trim() && !l.startsWith("#"));
+        if (!line) return { ok: false, msg: "영상 목록이 비어 있음" };
+        url = new URL(line.trim(), r.url || url).href;
+    }
+    return { ok: false, msg: "영상 목록이 계속 다른 목록을 가리킴" };
 }
 
 async function checkHealth() {

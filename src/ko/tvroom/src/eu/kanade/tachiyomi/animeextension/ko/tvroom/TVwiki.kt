@@ -382,6 +382,10 @@ class TVwiki : DiagSource("tvwiki"), ConfigurableAnimeSource {
     private fun fmt(n: Float): String = if (n == n.toInt().toFloat()) n.toInt().toString() else n.toString()
 
     // ================= 영상 =================
+    // 정해진 길이 안 되면 숨은 화면으로 이 회차 화면을 열어 영상 주소를 잡음 (DiagSource)
+    override fun sniffPage(episode: SEpisode): String? =
+        ITEM_URL.find(episode.url)?.let { m -> "$baseUrl/${m.groupValues[1]}/${m.groupValues[2]}/${m.groupValues[3]}" }
+
     override suspend fun diagVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
         val m = ITEM_URL.find(episode.url) ?: throw Exception("회차 주소가 이상해요: ${episode.url}")
         val site = baseUrl

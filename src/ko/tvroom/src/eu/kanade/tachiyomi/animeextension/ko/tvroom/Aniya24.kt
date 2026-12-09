@@ -409,6 +409,9 @@ class Aniya24 : DiagSource("aniya24"), ConfigurableAnimeSource {
     }
 
     // ================= 영상 =================
+    // 정해진 길이 안 되면 숨은 화면으로 이 회차 화면을 열어 영상 주소를 잡음 (DiagSource)
+    override fun sniffPage(episode: SEpisode): String = baseUrl + episode.url.substringBefore('#')
+
     override suspend fun diagVideoList(episode: SEpisode): List<Video> = withContext(Dispatchers.IO) {
         val media = Headers.Builder()
             .set("Referer", "$PLAYER_ORIGIN/")
