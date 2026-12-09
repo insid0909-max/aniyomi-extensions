@@ -5,16 +5,8 @@
  "domainChanges": [
   {
    "name": "후후티비",
-   "from": "https://qp.hoohootv483.xyz",
-   "to": "https://qw.hoohootv483.xyz",
-   "files": [
-    "domains.json"
-   ]
-  },
-  {
-   "name": "티비위키",
-   "from": "https://tvwiki72.net",
-   "to": "https://tvwiki73.net",
+   "from": "https://qw.hoohootv483.xyz",
+   "to": "https://rl.hoohootv483.xyz",
    "files": [
     "domains.json"
    ]
