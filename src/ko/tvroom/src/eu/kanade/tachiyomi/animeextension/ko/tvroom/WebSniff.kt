@@ -211,14 +211,26 @@ internal object WebSniff {
         return null to "영상 주소가 안 열림 ${fails.joinToString(", ").take(120)}"
     }
 
-    /** 영상 앞 2바이트만 받아 열리는지 봄. 글자 화면(html·json)이 오면 "화면" */
+    /**
+     * 영상 앞 2바이트만 받아 열리는지 봄. 글자 화면(html·json)이 오면 "화면",
+     * 전체 크기가 10MB 보다 작으면 "광고"(화면 위 몇 초짜리 광고 영상을 본편으로 잡지 않게, 아보보 2026-12-09)
+     */
     private fun mediaCode(client: OkHttpClient, url: String, headers: Headers): String = runCatching {
         val h = headers.newBuilder().set("Range", "bytes=0-1").build()
         client.newCall(GET(url, h)).execute().use { res ->
             val type = res.header("Content-Type").orEmpty()
-            if (res.isSuccessful && (type.contains("text/html") || type.contains("json"))) "화면" else res.code.toString()
+            val total = res.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+                ?: if (res.code == 200) res.body.contentLength() else -1L
+            when {
+                !res.isSuccessful -> res.code.toString()
+                type.contains("text/html") || type.contains("json") -> "화면"
+                total in 0 until MIN_VIDEO_BYTES -> "광고"
+                else -> res.code.toString()
+            }
         }
     }.getOrDefault("연결 실패")
+
+    private const val MIN_VIDEO_BYTES = 10L * 1024 * 1024
 
     private fun code(client: OkHttpClient, url: String, headers: Headers): String = runCatching {
         client.newCall(GET(url, headers)).execute().use { it.code.toString() }
