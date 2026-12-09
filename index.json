@@ -200,7 +200,7 @@
  {
   "name": "티비위키",
   "id": 1720450905,
-  "baseUrl": "https://tvwiki73.net",
+  "baseUrl": "https://tvwiki74.net",
   "lang": "ko",
   "typeSource": "single",
   "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/tvroom/res/mipmap-xxhdpi/tv_icon.png",
@@ -222,7 +222,7 @@
  {
   "name": "후후티비",
   "id": 1543270632,
-  "baseUrl": "https://rl.hoohootv483.xyz",
+  "baseUrl": "https://rs.hoohootv483.xyz",
   "lang": "ko",
   "typeSource": "single",
   "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/tvroom/res/mipmap-xxhdpi/tv_icon.png",
