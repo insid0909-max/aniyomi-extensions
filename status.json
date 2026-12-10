@@ -3,27 +3,27 @@
   "ohli24": {
    "ok": false,
    "msg": "a101.ohli24.net HTTP 403 cf-mitigated=challenge [Just a moment... *{box-sizing:border-box;margin:0;padding:0}]",
-   "checkedAt": "2026-12-10T00:37:48.913Z"
+   "checkedAt": "2026-12-10T11:34:22.941Z"
   },
   "livesports1": {
    "ok": true,
-   "msg": "목록 3개",
-   "checkedAt": "2026-12-10T00:37:49.881Z"
+   "msg": "목록 5개",
+   "checkedAt": "2026-12-10T11:34:23.847Z"
   },
   "livesports2": {
    "ok": true,
-   "msg": "목록 3개",
-   "checkedAt": "2026-12-10T00:37:50.667Z"
+   "msg": "목록 5개",
+   "checkedAt": "2026-12-10T11:34:24.651Z"
   },
   "tvwiki": {
    "ok": true,
    "msg": "목록 30개, 회차 828개, 연재",
-   "checkedAt": "2026-12-10T00:37:52.703Z"
+   "checkedAt": "2026-12-10T11:34:26.555Z"
   },
   "linkani": {
    "ok": true,
    "msg": "목록 30개, 회차 14개, 영상 1개(HLS 조각 206), 상태 미확인",
-   "checkedAt": "2026-12-10T00:37:55.513Z"
+   "checkedAt": "2026-12-10T11:34:29.105Z"
   }
  }
 }
