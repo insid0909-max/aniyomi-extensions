@@ -1,29 +1,29 @@
 {
  "items": {
   "ohli24": {
-   "ok": true,
-   "msg": "a101.ohli24.net 살아 있음 (해외 접속 차단 응답 — 목록·회차는 휴대폰에서만 확인 가능)",
-   "checkedAt": "2026-12-09T07:57:48.697Z"
+   "ok": false,
+   "msg": "a101.ohli24.net HTTP 403 cf-mitigated=challenge [Just a moment... *{box-sizing:border-box;margin:0;padding:0}]",
+   "checkedAt": "2026-12-10T00:37:48.913Z"
   },
   "livesports1": {
    "ok": true,
-   "msg": "목록 1개",
-   "checkedAt": "2026-12-09T07:57:49.499Z"
+   "msg": "목록 3개",
+   "checkedAt": "2026-12-10T00:37:49.881Z"
   },
   "livesports2": {
    "ok": true,
-   "msg": "목록 1개",
-   "checkedAt": "2026-12-09T07:57:50.228Z"
+   "msg": "목록 3개",
+   "checkedAt": "2026-12-10T00:37:50.667Z"
   },
   "tvwiki": {
    "ok": true,
    "msg": "목록 30개, 회차 828개, 연재",
-   "checkedAt": "2026-12-09T07:57:52.376Z"
+   "checkedAt": "2026-12-10T00:37:52.703Z"
   },
   "linkani": {
    "ok": true,
-   "msg": "목록 30개, 회차 14개, 영상 1개(영상 서버 해외 차단 — 휴대폰에서만 확인), 상태 미확인",
-   "checkedAt": "2026-12-09T07:57:54.455Z"
+   "msg": "목록 30개, 회차 14개, 영상 1개(HLS 조각 206), 상태 미확인",
+   "checkedAt": "2026-12-10T00:37:55.513Z"
   }
  }
 }
