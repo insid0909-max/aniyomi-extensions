@@ -222,7 +222,7 @@
  {
   "name": "후후티비",
   "id": 1543270632,
-  "baseUrl": "https://sr.hoohootv483.xyz",
+  "baseUrl": "https://td.hoohootv483.xyz",
   "lang": "ko",
   "typeSource": "single",
   "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/tvroom/res/mipmap-xxhdpi/tv_icon.png",
@@ -244,7 +244,7 @@
  {
   "name": "Blacktoon 웹툰",
   "id": 870214004,
-  "baseUrl": "https://blacktoon570.com",
+  "baseUrl": "https://blacktoon571.com",
   "lang": "ko",
   "typeSource": "single",
   "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-manga-extensions/gh-pages/icon/eu.kanade.tachiyomi.extension.ko.newxtoon.png",
@@ -254,7 +254,7 @@
   "hasCloudflare": true,
   "sourceCodeUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-manga-extensions/gh-pages/mangayomi/blacktoon.js",
   "apiUrl": "",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "isManga": true,
   "itemType": 0,
   "isFullData": false,
