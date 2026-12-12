@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.30",
+    "version": "0.2.31",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
@@ -909,10 +909,14 @@ DefaultExtension.prototype.gateOn = function (U) {
     // (실패하면 원래 순서로 — 빠른 길을 먼저 쓰는 것, 목록·회차 재생 화면은 해당 없음)
     // 0.2.30 (2026-12-08): 회차(재생) 화면도 같음 — 속도 기록(12-07·12-08 재생 3번 모두): 회차 화면 첫 요청이 넘김 반복으로 7~8초 실패([실패×1]) 뒤
     // 따라가기(302→200)로 받아져 재생이 10~17초. 작품 화면처럼 이 길이 3일 안에 성공했으면 회차 화면도 이 길부터(실패하면 원래 순서)
-    return /\/detail\//.test(String(U || "")) && Date.now() - (Number(this.pref("gate_ok_at", "0")) || 0) < 3 * 86400000; // 0.2.25: 6시간 → 3일 (앱 쓰는 간격이 6시간보다 길어 그날 첫 작품이 늘 7초 실패를 거쳤음, 기록 12-02 21:25·12-03 05:36)
+    // 0.2.31 (2026-12-12): 3일 기한 없앰 — 기록 12-12 21:16: 마지막 성공(12-09)에서 3일이 지나 작품 화면이 다시 8.8초 실패를 거쳐 12.2초.
+    // 사이트 넘김은 11-30부터 계속이라, 한 번이라도 이 길로 성공했으면 작품·회차 화면은 늘 이 길부터(실패하면 원래 순서)
+    return /\/detail\//.test(String(U || "")) && (Number(this.pref("gate_ok_at", "0")) || 0) > 0;
+    // 이전: Date.now() - gate_ok_at < 3 * 86400000; // 0.2.25: 6시간 → 3일 (앱 쓰는 간격이 6시간보다 길어 그날 첫 작품이 늘 7초 실패를 거쳤음, 기록 12-02 21:25·12-03 05:36)
 };
 DefaultExtension.prototype.gatePage = async function (U, quick) {
     const c = this._gc || (this._gc = new Client({ useDartHttpClient: true, followRedirects: false, timeout: 8, connectTimeout: 5 }));
+    try { c.__tag = "따라가기"; } catch (e) { /* 속도 기록 표시용 */ }
     if (!this._jar) { try { this._jar = JSON.parse(this.pref("gate_jar", "{}")) || {}; } catch (e) { this._jar = {}; } }
     const jar = this._jar;
     const keep = () => { try { this.save("gate_jar", JSON.stringify(jar).substring(0, 4000)); } catch (e) { /* 저장 실패는 넘어감 */ } };
@@ -1251,13 +1255,13 @@ async function webUaLearn() {
             const f = Client.prototype[m];
             if (typeof f !== "function") continue;
             Client.prototype[m] = async function (u) {
-                const h = host(u), t = Date.now();
+                const h = host(u), t = Date.now(), tag = (this && this.__tag) || "";
                 if (!LOG.on || h === host(URL)) return f.apply(this, arguments);
                 try {
                     const r = await f.apply(this, arguments);
-                    LOG.reqs.push({ h, ms: Date.now() - t, c: Number(r && r.statusCode) || 0 });
+                    LOG.reqs.push({ h, ms: Date.now() - t, c: Number(r && r.statusCode) || 0, tag });
                     return r;
-                } catch (e) { LOG.reqs.push({ h, ms: Date.now() - t, c: -1 }); throw e; }
+                } catch (e) { LOG.reqs.push({ h, ms: Date.now() - t, c: -1, tag, e: why(e) }); throw e; }
             };
         }
         if (typeof evaluateJavascriptViaWebview === "function") {
@@ -1269,6 +1273,20 @@ async function webUaLearn() {
         }
     }
     const sec = (ms) => (ms / 1000).toFixed(1) + "s";
+    // 0.2.31: 실패 이유를 짧은 말로(주소·글 내용은 안 보냄)
+    function why(e) {
+        const m = String((e && e.message) || e || "");
+        return /timeout|timed out/i.test(m) ? "시간초과" : /redirect/i.test(m) ? "넘김반복" : /handshake|certificate|tls|ssl/i.test(m) ? "보안연결"
+            : /connect|socket|refused|reset|host|network/i.test(m) ? "연결" : "기타";
+    }
+    // 0.2.31: 실패가 있으면 요청 순서 그대로(사=사이트, 따=한 단계씩 따라가기 통신, 2초 넘는 것만 시간) — 어느 단계가 왜 실패했는지 보이게
+    function flow(b) {
+        if (!LOG.reqs.some((r) => r.c === -1)) return "";
+        return " · 순서 " + LOG.reqs.slice(0, 14).map((r) => {
+            const k = r.h === "웹뷰" ? "웹뷰" : r.h && fam(r.h) === b ? "사" : r.h.split(".").slice(-2, -1)[0] || r.h;
+            return k + (r.tag ? "(따)" : "") + " " + (r.c === -1 ? "실패:" + r.e : r.c) + (r.ms >= 2000 ? " " + sec(r.ms) : "");
+        }).join(" → ");
+    }
     function line(base, total, ok, page) {
         const b = fam(host(base)), g = {};
         for (const r of LOG.reqs) {
@@ -1282,7 +1300,7 @@ async function webUaLearn() {
             (Object.keys(x.bad).length ? " [" + Object.entries(x.bad).map(([c, n]) => c + "×" + n).join(",") + "]" : ""));
         const sum = Object.values(g).reduce((a, x) => a + x.ms, 0);
         return "총 " + sec(total) + (ok ? "" : " (오류)") + (page ? " · 쪽" + page : "") + " · " + (parts.join(" · ") || "요청 없음") +
-            " · 요청 밖 " + sec(Math.max(0, total - sum));
+            " · 요청 밖 " + sec(Math.max(0, total - sum)) + flow(b);
     }
     const stages = [["getPopular", "목록"], ["getLatestUpdates", "최신"], ["search", "검색"], ["getDetail", "작품"], ["getVideoList", "재생"], ["getPageList", "그림"]];
     for (const [name, stage] of stages) {
