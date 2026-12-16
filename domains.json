@@ -3,8 +3,8 @@
   "note": "소스별 지금 주소. 확장이 스스로 새 주소를 못 찾을 때 이 주소를 먼저 확인함(진짜 사이트일 때만 씀). 바뀌면 baseUrl 만 고치면 됨(확장 업데이트 불필요).",
   "domains": {
     "marumaru": {
-      "baseUrl": "https://marumaru115.com",
-      "updated": "2026-12-09"
+      "baseUrl": "https://marumaru118.com",
+      "updated": "2026-12-17"
     },
     "hoohootv": {
       "baseUrl": "https://vd.hoohootv483.xyz",
@@ -19,8 +19,8 @@
       "updated": "2026-11-03"
     },
     "kotbc": {
-      "baseUrl": "https://k14.kotbc2.com",
-      "updated": "2026-12-14"
+      "baseUrl": "https://k15.kotbc2.com",
+      "updated": "2026-12-17"
     },
     "livesports1": {
       "baseUrl": "https://goodlive-tv.com",
@@ -31,8 +31,8 @@
       "updated": "2026-12-04"
     },
     "tvwiki": {
-      "baseUrl": "https://tvwiki78.net",
-      "updated": "2026-12-13"
+      "baseUrl": "https://tvwiki80.net",
+      "updated": "2026-12-17"
     },
     "aniweek": {
       "baseUrl": "https://a101.aniweek.com",
