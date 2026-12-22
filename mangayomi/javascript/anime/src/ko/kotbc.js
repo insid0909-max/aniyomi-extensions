@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.29",
+    "version": "0.1.30",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/kotbc.js"
@@ -881,6 +881,9 @@ class DefaultExtension extends MProvider {
             const path = /^(?:https?:\/\/)?[^/:]+(\/[^?#\s]+)/.exec(query);
             if (!path || !this.pathOf(adopted + path[1])) return this.getPopular(1);
         }
+        // 0.1.30: 사이트 주소만 붙여 넣었는데 이미 그 주소를 쓰고 있으면 검색하지 않고 인기 목록
+        const only = /^(?:https?:\/\/)?([^/:?#\s]+)\/*$/.exec(query);
+        if (only && ADDR_HOST.test(only[1].toLowerCase())) return this.getPopular(1);
         // 작품·회차 주소를 붙여 넣으면 그 작품을 바로 열기
         if (/(?:kotbc\d*|kormovie)\.[a-z]{2,6}\/\S+/i.test(query)) {
             const path = this.pathOf(/^https?:\/\//.test(query) ? query : "https://" + query);
