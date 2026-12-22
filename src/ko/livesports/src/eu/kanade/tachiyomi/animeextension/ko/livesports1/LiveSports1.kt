@@ -26,6 +26,8 @@ import okhttp3.Request
 import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
+import java.net.SocketTimeoutException
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -71,7 +73,23 @@ class LiveSports1 : DiagSource("livesports1"), ConfigurableAnimeSource {
     private val frameUrl: String
         get() = DomainGuard.pick(prefs(), PREF_FRAME_KEY, DEFAULT_FRAME, false, { FRAME_REGEX.matches(it) }, newerDefault = false)
 
-    override val client: OkHttpClient = network.cloudflareClient
+    // 중계 서버가 오류(522 등)·시간 초과면 앱이 "HTTP error" 만 띄우고 끝나 안내가 안 보임 → 안내 문구로 바꿈 (2026-12-22)
+    override val client: OkHttpClient = network.cloudflareClient.newBuilder()
+        .addInterceptor { chain ->
+            val req = chain.request()
+            val isFrame = req.url.host == frameUrl.toHttpUrlOrNull()?.host
+            val res = try {
+                chain.proceed(req)
+            } catch (e: SocketTimeoutException) {
+                throw if (isFrame) IOException(MSG_NO_LIST, e) else e
+            }
+            if (isFrame && res.code >= 500) {
+                res.close()
+                throw IOException(MSG_NO_LIST)
+            }
+            res
+        }
+        .build()
 
     override fun headersBuilder(): Headers.Builder = super.headersBuilder()
         .set("Referer", "$baseUrl/")
@@ -158,7 +176,7 @@ class LiveSports1 : DiagSource("livesports1"), ConfigurableAnimeSource {
         val body = if (response.isSuccessful) response.body.string() else ""
         parseRaw(body)?.let { return it }
         if (autoOn()) discover()?.let { return it }
-        throw Exception("경기 목록을 받지 못했어요. 사이트 주소가 바뀌었으면 새 주소(예: goodlivetv3.com)를 검색창에 붙여 넣어 주세요.")
+        throw Exception(MSG_NO_LIST)
     }
 
     // 넘겨 준 응답이면 # 이 빠질 수 있어 첫 요청의 주소에서 읽음
@@ -609,6 +627,7 @@ class LiveSports1 : DiagSource("livesports1"), ConfigurableAnimeSource {
         private const val PREF_HIDE_ENDED = "pref_hide_ended"
 
         private const val DEFAULT_BASE_URL = "https://goodlive-tv.com"
+        private const val MSG_NO_LIST = "경기 목록을 받지 못했어요. 굿라이브티비가 중계 방식을 바꿔서 지금은 앱에서 볼 수 없어요. 메뉴의 WebView 나 브라우저로 사이트를 열어 보세요."
         private const val DEFAULT_FRAME = "https://gltv77.r2onframe.com/cli/mobile"
         private const val DEFAULT_FRAME_ORIGIN = "https://gltv77.r2onframe.com"
         private const val THUMB_BASE = "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/thumbs"

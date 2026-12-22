@@ -8,7 +8,7 @@ const mangayomiSources = [{
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.13",
+    "version": "0.1.14",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/livesports1.js"
@@ -274,7 +274,7 @@ class DefaultExtension extends MProvider {
             const hit = await this.discover();
             if (hit) list = await this.readFrame(hit.frame, hit.base);
         }
-        if (!list) throw new Error("경기 목록을 받지 못했어요. 사이트 주소가 바뀌었으면 새 주소(예: goodlivetv3.com)를 검색창에 붙여 넣어 주세요.");
+        if (!list) throw new Error("경기 목록을 받지 못했어요. 굿라이브티비가 중계 방식을 바꿔서 지금은 앱에서 볼 수 없어요. 오른쪽 위 지구본(웹뷰)이나 브라우저로 사이트를 열어 보세요.");
         return list;
     }
 
