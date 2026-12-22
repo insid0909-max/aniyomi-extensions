@@ -1,14 +1,14 @@
 const mangayomiSources = [{
     "name": "코티비씨",
     "lang": "ko",
-    "baseUrl": "https://k11.kotbc2.com",
+    "baseUrl": "https://k16.kotbc2.com",
     "apiUrl": "",
     "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/tvroom/res/mipmap-xxhdpi/tv_icon.png",
     "typeSource": "single",
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.28",
+    "version": "0.1.29",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/kotbc.js"
@@ -23,7 +23,7 @@ const mangayomiSources = [{
 //   회차 {title("47화"), sort, published_at, slug, body{url:"https://nnmo0oi1.com/video/{영상ID}", iframe}}
 // - 분류 /영화 · /드라마 · /예능시사 · /해외드라마 (?page=N), 필터는 첫 화면 주소 /?sort=…&types[0]=…&genres[0]=…&years[0]=… (props.comics)
 // - 영상 플레이어 nnmo0oi1.com/video/{ID} = 애니24 와 같은 종류 → 애니24 에서 재생 확인된 방법(POST getVideo → securedLink) 그대로
-const DEFAULT_BASE_URL = "https://k07.kotbc2.com"; // 2026-11-13 안내 페이지 korsite.net 에 k07 (사용자: k05 웹뷰 안 열림)
+const DEFAULT_BASE_URL = "https://k16.kotbc2.com"; // 2026-12-23
 // 같은 사이트의 두 이름: 코티비씨(kotbc2.com) · 코무비(kormovie.com) — 화면·작품·주소 모양이 같음 (2026-10-30 사용자 확인)
 const DOMAIN_RE = /^https:\/\/(?:[a-z]\d+\.)?(?:kotbc\d*|kormovie)\.[a-z]{2,6}$/;
 const LABEL = "코티비씨";
@@ -509,11 +509,38 @@ async function addrAdopt(ext, query) {
     if (plain(origin) === plain(addrCurrent(ext))) return null;
     if (!(await addrIsSite(ext, origin))) return null;
     try {
-        new SharedPreferences().setString(ADDR_PREF, origin);
+        const p = new SharedPreferences();
+        p.setString(ADDR_PREF, origin);
+        // 0.1.29: 설정 칸은 get 으로만 읽혀 setString 값이 안 보일 수 있음 → getString 으로 읽는 자동 주소에도 저장
+        p.setString("kotbc_auto_domain", origin);
     } catch (e) {
         return null;
     }
     return origin;
+}
+
+// 0.1.29 (2026-12-23): 옛 주소가 새 주소로 넘겨 줘도 앱 통신은 넘어간 주소를 알려 주지 않아 옛 주소에 머묾
+// (휴대폰 기록 확인: k15 를 열었는데 화면 속 주소는 모두 k16). 받은 진짜 화면에 2번 이상 적힌 같은 이름·더 큰 번호 주소면 그 주소로. 따로 요청하지 않음
+function addrLearn(ext, html) {
+    try {
+        const s = String(html || "").replace(/\\\//g, "/");
+        if (!ext.autoOn() || !s.includes(ADDR_MARK)) return "";
+        const cur = addrCurrent(ext).replace(/^https?:\/\//, "").toLowerCase();
+        const cnt = {};
+        for (const m of s.match(/https:\/\/(?:[a-z]\d+\.)?kotbc\d*\.[a-z]{2,6}(?![a-z0-9.-])/gi) || []) {
+            const h = m.substring(8).toLowerCase();
+            cnt[h] = (cnt[h] || 0) + 1;
+        }
+        const best = Object.keys(cnt).filter((h) => cnt[h] >= 2 && addrNewer(h, cur)).sort((a, b) => (addrNewer(a, b) ? -1 : 1))[0];
+        if (!best) return "";
+        const p = new SharedPreferences();
+        p.setString("kotbc_auto_domain", "https://" + best);
+        const d = new Date(Date.now() + 9 * 3600000).toISOString();
+        p.setString("kotbc_listed_note", `${d.substring(5, 10).replace("-", ".")} ${d.substring(11, 16)} 넘겨 받은 새 주소 ${best} 로 바꿈`);
+        return best;
+    } catch (e) {
+        return "";
+    }
 }
 
 // 인기·최신 첫 쪽이 오류이거나 비었는데 지금 주소가 사이트가 아니면(끊김·빈 페이지·404) 새 주소를 찾아 다시 불러옴,
@@ -572,12 +599,18 @@ async function addrFollow(ext) {
             }
             // ② 6시간에 한 번: 저장소 주소 목록에 같은 이름·더 큰 번호 주소가 있고 진짜 사이트면 그 주소로
             if (Date.now() - (Number(p.getString(key + "_listed_at", "0")) || 0) < 6 * 3600000) return;
-            p.setString(key + "_listed_at", String(Date.now()));
+            // 0.1.29: 확인에 실패하면 6시간이 아니라 10분 뒤 다시 — 제대로 확인됐을 때만 6시간 쉼
+            const rest = (ms) => p.setString(key + "_listed_at", String(Date.now() - 6 * 3600000 + ms));
+            rest(10 * 60000);
             const listed = host(await listedDomain(ext.client, key));
             if (!listed) return note("목록 못 받음");
-            if (!(ADDR_HOST.test(listed) || ADDR_HOST.test("www." + listed)) || !addrNewer(listed, cur)) return note(`같음 (${listed})`);
+            if (!(ADDR_HOST.test(listed) || ADDR_HOST.test("www." + listed)) || !addrNewer(listed, cur)) {
+                rest(6 * 3600000);
+                return note(`같음 (${listed})`);
+            }
             if (await addrIsSite(ext, "https://" + listed)) {
                 p.setString(key + "_auto_domain", "https://" + listed);
+                rest(6 * 3600000);
                 return note(`새 주소 ${listed} 로 바꿈`);
             }
             note(`${listed} 가 아직 안 열려 그대로`);
@@ -612,7 +645,10 @@ async function addrGuard(ext, page, fn) {
         return r;
     }
     const base = addrCurrent(ext);
-    if (await addrIsSite(ext, base)) {
+    // 0.1.29: 첫 화면은 (넘겨 줘서) 열리는데 목록만 막히는(451 등) 옛 주소면, 주소 목록에 더 새 주소가 있을 때 그쪽으로
+    const hostOf = (u) => String(u || "").replace(/^https?:\/\//, "");
+    const stale = err && addrNewer(hostOf(await listedDomain(ext.client, "kotbc")), hostOf(base));
+    if (!stale && await addrIsSite(ext, base)) {
         if (err) throw err;
         return r;
     }
@@ -662,8 +698,10 @@ class DefaultExtension extends MProvider {
     // 직접 넣은 주소 > (번호가 더 큰) 자동으로 찾은 주소 > 기본 주소
     getBaseUrl() {
         const manual = this.pref("kotbc_domain").replace(/\/+$/, "");
-        const auto = this.saved("kotbc_auto_domain");
+        let auto = this.saved("kotbc_auto_domain");
         const num = (u) => Number((/(\d+)\.(?:kotbc|kormovie)(\d*)/.exec(u) || [0, 0, 0]).slice(1).reverse().join("")) || 0;
+        // 0.1.29: 기본 주소가 저장된 자동 주소보다 새 번호면(같은 이름끼리) 기본 주소를 자동 주소로 봄 — 직접 넣은 옛 주소도 아래에서 고침
+        if (!DOMAIN_RE.test(auto) || (!/kormovie/.test(auto) && num(DEFAULT_BASE_URL) > num(auto))) auto = DEFAULT_BASE_URL;
         if (DOMAIN_RE.test(manual)) {
             // 번호 비교는 같은 이름끼리만 (kotbc2 와 kormovie 는 번호 체계가 달라 비교하지 않음)
             const brand = (u) => (/kormovie/.test(u) ? "m" : "t");
@@ -677,12 +715,7 @@ class DefaultExtension extends MProvider {
             }
             return manual;
         }
-        // 예전에 자동으로 잡아 둔 주소보다 기본 주소 번호가 크면(같은 이름끼리) 기본 주소 (2026-11-13: k05 를 계속 잡고 있던 것)
-        if (DOMAIN_RE.test(auto)) {
-            const brand = (u) => (/kormovie/.test(u) ? "m" : "t");
-            return brand(auto) === brand(DEFAULT_BASE_URL) && num(DEFAULT_BASE_URL) > num(auto) ? DEFAULT_BASE_URL : auto;
-        }
-        return DEFAULT_BASE_URL;
+        return auto;
     }
 
     autoOn() {
@@ -758,6 +791,7 @@ class DefaultExtension extends MProvider {
             }
         }
         if (res.statusCode >= 400) throw new Error(`${LABEL} 접속 실패 (HTTP ${res.statusCode})`);
+        addrLearn(this, res.body);
         return String(res.body || "");
     }
 
@@ -844,7 +878,7 @@ class DefaultExtension extends MProvider {
         // 새 사이트 주소를 붙여 넣으면 그 주소로 바꾸고 인기 목록
         const adopted = await addrAdopt(this, query);
         if (adopted) {
-            const path = /^(?:https?:\/\/)?[^/]+(\/[^?#\s]+)/.exec(query);
+            const path = /^(?:https?:\/\/)?[^/:]+(\/[^?#\s]+)/.exec(query);
             if (!path || !this.pathOf(adopted + path[1])) return this.getPopular(1);
         }
         // 작품·회차 주소를 붙여 넣으면 그 작품을 바로 열기

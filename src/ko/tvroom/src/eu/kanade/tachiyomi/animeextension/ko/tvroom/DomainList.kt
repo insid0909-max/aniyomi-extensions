@@ -67,6 +67,7 @@ internal object DomainList {
         prefKey: String,
         current: String,
         autoOn: Boolean,
+        retryMs: Long = 6 * 3600_000L,
         isReal: (String) -> Boolean,
     ) {
         if (sp == null) return
@@ -80,6 +81,10 @@ internal object DomainList {
         val at = runCatching { sp.getLong(atKey, 0L) }.getOrDefault(0L)
         if (now - at < 6 * 3600_000L) return
         Thread {
+            // 확인에 실패하면 retryMs 뒤에 다시 (기본은 예전처럼 6시간)
+            fun retrySoon() {
+                runCatching { sp.edit().putLong(atKey, now - 6 * 3600_000L + retryMs).apply() }
+            }
             fun save(msg: String) {
                 val v = "${stamp()} · $msg"
                 NOTES[key] = v
@@ -90,15 +95,22 @@ internal object DomainList {
                 val cur = current.substringAfter("://").substringBefore('/').lowercase().removePrefix("www.")
                 val h = host(key)
                 when {
-                    h == null -> save("목록 못 받음")
+                    h == null -> {
+                        retrySoon()
+                        save("목록 못 받음")
+                    }
                     !newer(h.removePrefix("www."), cur) -> save("같음 (${h.removePrefix("www.")})")
                     isReal(h) -> {
                         DomainGuard.saveAuto(sp, prefKey, "https://$h")
                         save("새 주소 $h 로 바꿈")
                     }
-                    else -> save("$h 가 아직 안 열려 그대로")
+                    else -> {
+                        retrySoon()
+                        save("$h 가 아직 안 열려 그대로")
+                    }
                 }
             } catch (e: Throwable) {
+                retrySoon()
                 save("확인 실패")
             }
         }.start()

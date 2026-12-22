@@ -20,6 +20,7 @@ internal object DomainGuard {
      * 사이트 주소 고르기. 직접 넣은 주소(key)는 바로 씀. 자동으로 찾은 주소(key_auto)가 그보다 번호가 크면
      * (자동 찾기 켜짐일 때) 그 주소로 바꾸고 설정 칸도 고침. 직접 넣은 주소가 없으면 자동으로 찾은 주소
      * (newerDefault 면 확장 업데이트로 바뀐 기본 주소보다 옛 번호일 때 기본 주소).
+     * compare 를 주면(코티비씨 k16.kotbc2 처럼 바뀌는 번호가 맨 끝 번호가 아닌 사이트) 그 비교로 자동·기본·직접 넣은 주소 중 새 번호를 고름.
      * 예전엔 두 주소를 한 칸에 저장했으므로 처음 한 번 그 값을 자동 칸으로 옮김
      */
     fun pick(
@@ -29,12 +30,21 @@ internal object DomainGuard {
         autoOn: Boolean,
         valid: (String) -> Boolean,
         newerDefault: Boolean = true,
+        compare: ((String, String) -> Boolean)? = null,
     ): String {
         sp ?: return default
         return try {
             split(sp, key)
             val manual = sp.getString(key, "")?.trim()?.trimEnd('/').orEmpty()
             val auto = sp.getString(autoKey(key), "")?.trim()?.trimEnd('/').orEmpty()
+            if (compare != null) {
+                val best = if (!valid(auto) || compare(default, auto)) default else auto
+                return when {
+                    !valid(manual) -> best
+                    autoOn && compare(best, manual) -> best.also { sp.edit().putString(key, it).apply() }
+                    else -> manual
+                }
+            }
             when {
                 valid(manual) && autoOn && valid(auto) && auto != manual && hostNumber(auto) > hostNumber(manual) -> {
                     sp.edit().putString(key, auto).apply()

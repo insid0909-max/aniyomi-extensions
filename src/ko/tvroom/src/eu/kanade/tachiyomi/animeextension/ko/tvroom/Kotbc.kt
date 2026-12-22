@@ -70,10 +70,13 @@ class Kotbc : DiagSource("kotbc"), ConfigurableAnimeSource {
 
     // 직접 넣은 주소 > 자동으로 찾은 주소 > 기본 주소
     override val baseUrl: String
-        get() = DomainGuard.pick(prefs(), PREF_DOMAIN_KEY, DEFAULT_BASE_URL, autoDomain(), { DOMAIN_REGEX.matches(it) }, newerDefault = false).also { cur ->
+        get() = DomainGuard.pick(prefs(), PREF_DOMAIN_KEY, DEFAULT_BASE_URL, autoDomain(), { DOMAIN_REGEX.matches(it) }, compare = ::newerAddress).also { cur ->
             // 6시간마다 저장소 주소 목록에 같은 이름·더 큰 번호 주소가 있고 진짜 사이트면 그 주소로 (뒤에서)
-            DomainList.followLater("kotbc", prefs(), PREF_DOMAIN_KEY, cur, autoDomain()) { h -> HOST_REGEX.matches(h) && realHost(h) != null }
+            DomainList.followLater("kotbc", prefs(), PREF_DOMAIN_KEY, cur, autoDomain(), retryMs = 600_000L) { h -> HOST_REGEX.matches(h) && realHost(h) != null }
         }
+
+    /** 바뀌는 번호가 앞쪽(k11→k16)이라 맨 끝 번호(kotbc2 의 2)가 아니라 앞 번호부터 비교 (2026-12-23) */
+    private fun newerAddress(a: String, b: String): Boolean = DomainList.newer(a.substringAfter("://"), b.substringAfter("://"))
 
     override val client: OkHttpClient = network.client.newBuilder()
         .apply { interceptors().add(0, FriendlyNet) }
@@ -719,7 +722,7 @@ class Kotbc : DiagSource("kotbc"), ConfigurableAnimeSource {
     companion object {
         private const val PREF_DOMAIN_KEY = "pref_domain_key"
         private const val PREF_AUTO_DOMAIN = "pref_auto_domain"
-        private const val DEFAULT_BASE_URL = "https://k11.kotbc2.com"
+        private const val DEFAULT_BASE_URL = "https://k16.kotbc2.com"
         private const val RATE_GAP_MS = 300L
         private const val LABEL = "코티비씨"
         private const val ADDR_MARK = "sister_sites"
