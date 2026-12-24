@@ -60,10 +60,18 @@ class TVwiki : DiagSource("tvwiki"), ConfigurableAnimeSource {
     }.getOrNull()
 
     override val baseUrl: String
-        get() = DomainGuard.pick(prefs(), PREF_DOMAIN_KEY, DEFAULT_BASE_URL, autoDomain(), { DOMAIN_REGEX.matches(it) }).also { cur ->
+        get() = DomainGuard.pick(prefs(), PREF_DOMAIN_KEY, DEFAULT_BASE_URL, autoDomain(), { DOMAIN_REGEX.matches(it) }, compare = ::newerAddress).also { cur ->
             // 6시간마다 저장소 주소 목록(감시 작업이 안내 페이지로 고침)에 더 큰 번호가 있고 진짜 사이트면 그 주소로 (뒤에서)
             DomainList.followLater("tvwiki", prefs(), PREF_DOMAIN_KEY, cur, autoDomain()) { h -> HOST_REGEX.matches(h) && realHost(h) != null }
         }
+
+    /** 주소가 tvwiki80.net → tvwiki27.site 로 바뀌며 번호가 줄어듦 → .site 를 .net 보다 새 주소로 봄 (2026-12-25) */
+    private fun addressRank(address: String): Int {
+        val m = NUM_REGEX.find(address) ?: return 0
+        return (m.groupValues[1].toIntOrNull() ?: 0) + if (m.groupValues[2] == "site") 100_000 else 0
+    }
+
+    private fun newerAddress(a: String, b: String): Boolean = addressRank(a) > addressRank(b)
 
     override val client: OkHttpClient = network.client.newBuilder()
         .apply { interceptors().add(0, FriendlyNet) }
@@ -145,17 +153,17 @@ class TVwiki : DiagSource("tvwiki"), ConfigurableAnimeSource {
         val guided = GUIDE_URLS.flatMap { g ->
             runCatching {
                 plain.newCall(Request.Builder().url(g).header("User-Agent", ua()).build()).execute().use { r ->
-                    if (!r.isSuccessful) emptyList() else NUM_REGEX.findAll(r.body.string().lowercase()).mapNotNull { it.groupValues[1].toIntOrNull() }.toList()
+                    if (!r.isSuccessful) emptyList() else NUM_REGEX.findAll(r.body.string().lowercase()).map { it.value }.toList()
                 }
             }.getOrDefault(emptyList())
-        }.filter { it > 0 }.distinct().sortedDescending().take(3)
-        for (g in guided) {
-            val h = "tvwiki$g.net"
+        }.distinct().sortedByDescending { addressRank(it) }.take(3)
+        for (h in guided) {
             if (h != currentHost) realHost(h)?.let { return it }
         }
-        val n = NUM_REGEX.find(currentHost)?.groupValues?.get(1)?.toIntOrNull() ?: DomainGuard.hostNumber(DEFAULT_BASE_URL)
+        val base = NUM_REGEX.find(currentHost) ?: NUM_REGEX.find(DEFAULT_BASE_URL) ?: return null
+        val n = base.groupValues[1].toIntOrNull() ?: return null
         for (i in 1..3) {
-            val h = "tvwiki${n + i}.net"
+            val h = "tvwiki${n + i}.${base.groupValues[2]}"
             if (h != currentHost) realHost(h)?.let { return it }
         }
         null
@@ -186,7 +194,7 @@ class TVwiki : DiagSource("tvwiki"), ConfigurableAnimeSource {
 
     override fun latestUpdatesParse(response: Response): AnimesPage = parseList(response)
 
-    // 사이트 주소(tvwikiN.net)를 붙여 넣으면 진짜 사이트인지 확인 후 직접 넣은 주소로 바로 적용 (작품 주소면 그 작품)
+    // 사이트 주소(tvwikiN.site)를 붙여 넣으면 진짜 사이트인지 확인 후 직접 넣은 주소로 바로 적용 (작품 주소면 그 작품)
     // 검색 결과가 없으면 띄어쓰기 뺀 검색어 등으로 다시 찾음 (SearchSpacing)
     override fun fetchSearchAnime(page: Int, query: String, filters: AnimeFilterList): Observable<AnimesPage> {
         val pasted = PASTE_HOST_REGEX.find(query.trim())?.groupValues?.get(1)?.lowercase()
@@ -584,7 +592,7 @@ class TVwiki : DiagSource("tvwiki"), ConfigurableAnimeSource {
             title = "티비위키 주소 직접 지정 (선택)"
             summary = "비워 두면 자동으로 찾은 주소나 기본 주소($DEFAULT_BASE_URL)를 사용합니다.\n현재 주소: $baseUrl"
             dialogTitle = "기본값: $DEFAULT_BASE_URL"
-            dialogMessage = "tvwiki숫자.net 형식의 주소 (예: $DEFAULT_BASE_URL)"
+            dialogMessage = "tvwiki숫자.site 형식의 주소 (예: $DEFAULT_BASE_URL)"
             setDefaultValue("")
             setOnPreferenceChangeListener { _, newValue ->
                 var input = (newValue as String).trim().trimEnd('/')
@@ -615,7 +623,7 @@ class TVwiki : DiagSource("tvwiki"), ConfigurableAnimeSource {
         private const val PREF_DOMAIN_KEY = "pref_domain_key"
         private const val PREF_AUTO_DOMAIN = "pref_auto_domain"
         private val DISCOVER_LOCK = Any()
-        private const val DEFAULT_BASE_URL = "https://tvwiki68.net"
+        private const val DEFAULT_BASE_URL = "https://tvwiki27.site"
         private val GUIDE_URLS = listOf("https://tvwiki.store/", "https://t.me/s/tvwiki_link", "https://tvwikiurl.net/")
         private const val LABEL = "티비위키"
         private const val RATE_GAP_MS = 350L
@@ -624,12 +632,12 @@ class TVwiki : DiagSource("tvwiki"), ConfigurableAnimeSource {
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
         private val JSON = "application/json".toMediaType()
 
-        private val DOMAIN_REGEX = Regex("""^https://(?:www\.)?tvwiki\d+\.net$""")
-        private val HOST_REGEX = Regex("""^(?:www\.)?tvwiki\d+\.net$""")
-        private val PASTE_HOST_REGEX = Regex("""^(?:https?://)?(?:www\.)?(tvwiki\d+\.net)(?:[/?#]|$)""", RegexOption.IGNORE_CASE)
-        private val NUM_REGEX = Regex("""tvwiki(\d+)\.net""")
+        private val DOMAIN_REGEX = Regex("""^https://(?:www\.)?tvwiki\d+\.(?:site|net)$""")
+        private val HOST_REGEX = Regex("""^(?:www\.)?tvwiki\d+\.(?:site|net)$""")
+        private val PASTE_HOST_REGEX = Regex("""^(?:https?://)?(?:www\.)?(tvwiki\d+\.(?:site|net))(?:[/?#]|$)""", RegexOption.IGNORE_CASE)
+        private val NUM_REGEX = Regex("""tvwiki(\d+)\.(site|net)""")
         private val SERIES_PATH = Regex("""^/[a-z_]+/\d+$""")
-        private val ITEM_URL = Regex("""(?:^|tvwiki\d+\.net)/([a-z_]+)/(\d+)(?:/(\d+))?/?(?:[?#]|$)""")
+        private val ITEM_URL = Regex("""(?:^|tvwiki\d+\.(?:site|net))/([a-z_]+)/(\d+)(?:/(\d+))?/?(?:[?#]|$)""")
         private val PAGE_PARAM = Regex("""[?&](?:amp;)?page=(\d+)""")
         private val NO_IMG = Regex("""/img/no\d*\.png$""")
         private val TITLE_TAIL = Regex("""\s*(?:\d+(?:\.\d+)?\s*[화회])?\s*다시보기\s*$""")

@@ -35,19 +35,19 @@
    "name": "티비위키",
    "key": "tvwiki",
    "url": "https://tvwiki.store/",
-   "regex": "tvwiki\\d+\\.net"
+   "regex": "tvwiki\\d+\\.site"
   },
   {
    "name": "티비위키(텔레그램)",
    "key": "tvwiki",
    "url": "https://t.me/s/tvwiki_link",
-   "regex": "tvwiki\\d+\\.net"
+   "regex": "tvwiki\\d+\\.site"
   },
   {
    "name": "티비위키(가이드)",
    "key": "tvwiki",
    "url": "https://tvwikiurl.net/",
-   "regex": "tvwiki\\d+\\.net"
+   "regex": "tvwiki\\d+\\.site"
   }
  ],
  "sites": [],
