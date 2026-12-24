@@ -222,7 +222,7 @@
  {
   "name": "후후티비",
   "id": 1543270632,
-  "baseUrl": "https://dg.hoohootv483.xyz",
+  "baseUrl": "https://ec.hoohootv483.xyz",
   "lang": "ko",
   "typeSource": "single",
   "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/tvroom/res/mipmap-xxhdpi/tv_icon.png",
@@ -332,7 +332,7 @@
  {
   "name": "머니툰 웹툰",
   "id": 870214019,
-  "baseUrl": "https://mtoon188.asia",
+  "baseUrl": "https://mtoon189.asia",
   "lang": "ko",
   "typeSource": "single",
   "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-manga-extensions/gh-pages/icon/eu.kanade.tachiyomi.extension.ko.newxtoon.png",
@@ -342,7 +342,7 @@
   "hasCloudflare": false,
   "sourceCodeUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-manga-extensions/gh-pages/mangayomi/mtoon.js",
   "apiUrl": "",
-  "version": "0.1.62",
+  "version": "0.1.63",
   "isManga": true,
   "itemType": 0,
   "isFullData": false,
