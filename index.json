@@ -420,7 +420,7 @@
  {
   "name": "툰코 웹툰",
   "id": 870214009,
-  "baseUrl": "https://020.toonkor.net",
+  "baseUrl": "https://021.toonkor.net",
   "lang": "ko",
   "typeSource": "single",
   "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-manga-extensions/gh-pages/icon/eu.kanade.tachiyomi.extension.ko.newxtoon.png",
@@ -430,7 +430,7 @@
   "hasCloudflare": false,
   "sourceCodeUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-manga-extensions/gh-pages/mangayomi/toonkor.js",
   "apiUrl": "",
-  "version": "0.1.106",
+  "version": "0.1.107",
   "isManga": true,
   "itemType": 0,
   "isFullData": false,
