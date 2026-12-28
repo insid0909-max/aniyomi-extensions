@@ -122,7 +122,7 @@
     "hasCloudflare": false,
     "sourceCodeUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/mangayomi/javascript/anime/src/ko/ohli24.js",
     "apiUrl": "",
-    "version": "0.1.31",
+    "version": "0.1.32",
     "isManga": false,
     "itemType": 1,
     "isFullData": false,
