@@ -1,14 +1,14 @@
 const mangayomiSources = [{
     "name": "애니24",
     "lang": "ko",
-    "baseUrl": "https://a101.ohli24.net",
+    "baseUrl": "https://a102.ohli24.net",
     "apiUrl": "",
     "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/tvroom/res/mipmap-xxhdpi/tv_icon.png",
     "typeSource": "single",
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.1.31",
+    "version": "0.1.32",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/ohli24.js"
@@ -20,11 +20,22 @@ const mangayomiSources = [{
 // 검색: /search/keyword-{검색어}[-parent_id-0-page-N].html, 작품: /{번호}/{제목}.html (회차 .eps-box, 날짜 .eps-date),
 // 회차: /{번호}/{제목}-N화.html 안의 iframe#video(michealcdn.com/video/…) 플레이어
 // 2026-11-23 사이트가 a101.ohli24.net 으로 옮김(화면 구조는 그대로) → 앞에 글자+번호가 붙은 주소(aN.)도 받음, 옛 www 주소는 무시
-const DEFAULT_BASE_URL = "https://a101.ohli24.net";
+const DEFAULT_BASE_URL = "https://a102.ohli24.net";
 const OLD_BASE_RE = /^https:\/\/(?:www\.)?ohli24\.net$/;
 const DOMAIN_RE = /^https:\/\/(?:www\.|[a-z]\d+\.)?ohli\d*24\.[a-z]{2,6}$/;
 const HOST_RE = /^https?:\/\/(?:www\.|[a-z]\d+\.)?ohli\d*24\.[a-z]{2,6}(?=\/|$)/;
 const LABEL = "애니24";
+const DOMAINS_URL = "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json";
+
+/** 주소 속 숫자를 앞에서부터 비교해 a 가 더 새 주소면 true (a102.ohli24 > a101.ohli24) */
+function newerBase(a, b) {
+    if (!DOMAIN_RE.test(a) || OLD_BASE_RE.test(a)) return false;
+    if (!DOMAIN_RE.test(b) || OLD_BASE_RE.test(b)) return true;
+    const nums = (u) => (u.match(/\d+/g) || []).map(Number);
+    const x = nums(a), y = nums(b);
+    for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] > y[i];
+    return x.length > y.length;
+}
 const UA = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) " +
     "Chrome/124.0.0.0 Mobile Safari/537.36";
 
@@ -373,15 +384,32 @@ class DefaultExtension extends MProvider {
 
     // ================= 주소 =================
     getBaseUrl() {
-        let custom = "";
+        // 직접 넣은 주소·자동으로 찾은 주소·기본 주소 중 번호가 가장 새것 (옛 번호에 머물지 않게)
+        let best = DEFAULT_BASE_URL;
         try {
             const p = new SharedPreferences();
-            custom = (p.get("ohli24_domain") || "").trim().replace(/\/+$/, "");
-            if (!DOMAIN_RE.test(custom) || OLD_BASE_RE.test(custom)) custom = (p.getString("ohli24_auto_domain", "") || "").trim();
+            const custom = (p.get("ohli24_domain") || "").trim().replace(/\/+$/, "");
+            const auto = (p.getString("ohli24_auto_domain", "") || "").trim();
+            if (newerBase(auto, best)) best = auto;
+            if (DOMAIN_RE.test(custom) && !OLD_BASE_RE.test(custom) && !newerBase(best, custom)) best = custom;
+        } catch (e) { /* 기본 주소 */ }
+        return best;
+    }
+
+    /** 지금 주소가 막혔을 때(451 등)만: 주소 목록 파일에 더 새 주소가 있으면 같은 요청을 그 주소로. 진짜 화면이 오면 저장 */
+    async getFromListed(url, base) {
+        try {
+            const r = await this.client.get(`${DOMAINS_URL}?t=${Math.floor(Date.now() / 60000)}`, {});
+            if (r.statusCode !== 200) return null;
+            const listed = String(((JSON.parse(r.body).domains || {}).ohli24 || {}).baseUrl || "").trim().replace(/\/+$/, "");
+            if (!newerBase(listed, base)) return null;
+            const res = await this.client.get(url.replace(HOST_RE, listed), { "User-Agent": UA, "Referer": `${listed}/` });
+            if (res.statusCode !== 200 || !/show-item|eps-box|애니24/.test(String(res.body || ""))) return null;
+            new SharedPreferences().setString("ohli24_auto_domain", listed);
+            return res;
         } catch (e) {
-            custom = "";
+            return null;
         }
-        return DOMAIN_RE.test(custom) && !OLD_BASE_RE.test(custom) ? custom : DEFAULT_BASE_URL;
     }
 
     getHeaders(url) {
@@ -392,15 +420,18 @@ class DefaultExtension extends MProvider {
         const base = this.getBaseUrl();
         const url = /^https?:\/\//.test(path) ? path : base + path;
         let res = null;
+        let err = null;
         for (let attempt = 0; attempt < 2 && !res; attempt++) {
             await siteWait();
             try {
                 res = await this.client.get(url, this.getHeaders());
             } catch (e) {
-                if (attempt === 1) throw new Error(`애니24 접속 실패: ${String((e && e.message) || e).substring(0, 80)}`);
-                await new Promise((r) => setTimeout(r, 700));
+                err = e;
+                if (attempt === 0) await new Promise((r) => setTimeout(r, 700));
             }
         }
+        if (!res || res.statusCode === 403 || res.statusCode === 451 || res.statusCode >= 500) res = (await this.getFromListed(url, base)) || res;
+        if (!res) throw new Error(`애니24 접속 실패: ${String((err && err.message) || err).substring(0, 80)}`);
         if (res.statusCode >= 400) throw new Error(`애니24 접속 실패 (HTTP ${res.statusCode}). 주소가 바뀌었으면 설정에서 새 주소를 넣어 주세요.`);
         return String(res.body || "");
     }
@@ -865,7 +896,7 @@ class DefaultExtension extends MProvider {
                 summary: `비워 두면 기본 주소(${DEFAULT_BASE_URL})를 사용합니다.`,
                 value: "",
                 dialogTitle: "애니24 주소",
-                dialogMessage: "https:// 로 시작하는 애니24 주소 (예: https://a101.ohli24.net)",
+                dialogMessage: "https:// 로 시작하는 애니24 주소 (예: https://a102.ohli24.net)",
             },
         }, qualityPreference("ohli24_quality")];
     }

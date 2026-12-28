@@ -28,6 +28,7 @@ import okhttp3.FormBody
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -37,6 +38,7 @@ import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import rx.Observable
 import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
@@ -70,7 +72,9 @@ class Ohli24 : DiagSource("ohli24"), ConfigurableAnimeSource {
         get() {
             val custom = prefs()?.getString(PREF_DOMAIN_KEY, "")?.trim()?.trimEnd('/').orEmpty()
             // 2026-11-23 사이트가 a101.ohli24.net 으로 옮김(화면 구조는 그대로) — 예전에 저장된 옛 www 주소는 무시
-            return if (DOMAIN_REGEX.matches(custom) && !OLD_BASE.matches(custom)) custom else DEFAULT_BASE_URL
+            if (!DOMAIN_REGEX.matches(custom) || OLD_BASE.matches(custom)) return DEFAULT_BASE_URL
+            // 저장된 주소가 기본 주소보다 옛 번호면 기본 주소 (a101 < a102)
+            return if (DomainList.newer(DEFAULT_BASE_URL.substringAfter("://"), custom.substringAfter("://"))) DEFAULT_BASE_URL else custom
         }
 
     override val client: OkHttpClient = network.client.newBuilder()
@@ -79,7 +83,7 @@ class Ohli24 : DiagSource("ohli24"), ConfigurableAnimeSource {
         .addInterceptor(SiteRateLimit(HOST_REGEX, RATE_GAP_MS))
         .addInterceptor { chain ->
             // 사이트가 새 주소로 넘겨 주면 그 주소를 저장 (다음부터 바로 새 주소로)
-            val res = chain.proceed(chain.request())
+            val res = proceedOrListed(chain)
             val from = chain.request().url.host
             val to = res.request.url.host
             if (res.code == 200 && from != to && HOST_REGEX.matches(from) && HOST_REGEX.matches(to)) {
@@ -89,6 +93,34 @@ class Ohli24 : DiagSource("ohli24"), ConfigurableAnimeSource {
         }
         .addInterceptor(RetryOnce(HOST_REGEX))
         .build()
+
+    /** 지금 주소가 막혔을 때(451·연결 실패 등)만: 주소 목록 파일에 더 새 주소가 있으면 같은 요청을 그 주소로. 200 이면 저장 */
+    private fun proceedOrListed(chain: Interceptor.Chain): Response {
+        val req = chain.request()
+        val host = req.url.host
+        var error: IOException? = null
+        val first = try {
+            chain.proceed(req)
+        } catch (e: IOException) {
+            error = e
+            null
+        }
+        val blocked = first == null || first.code == 403 || first.code == 451 || first.code >= 500
+        if (blocked && req.method == "GET" && HOST_REGEX.matches(host)) {
+            val listed = DomainList.host("ohli24")?.takeIf { HOST_REGEX.matches(it) && DomainList.newer(it, host) }
+            if (listed != null) {
+                val moved = req.newBuilder()
+                    .url(req.url.newBuilder().host(listed).build())
+                    .header("Referer", "https://$listed/")
+                    .build()
+                first?.close()
+                val res = chain.proceed(moved)
+                if (res.code == 200) prefs()?.edit()?.putString(PREF_DOMAIN_KEY, "https://$listed")?.apply()
+                return res
+            }
+        }
+        return first ?: throw error ?: IOException("애니24 접속 실패")
+    }
 
     override fun headersBuilder(): Headers.Builder = super.headersBuilder()
         .set("User-Agent", USER_AGENT)
@@ -489,7 +521,7 @@ class Ohli24 : DiagSource("ohli24"), ConfigurableAnimeSource {
             title = "애니24 주소 직접 지정 (선택)"
             summary = "빈 값이면 기본 주소($DEFAULT_BASE_URL)를 사용합니다. 사이트가 새 주소로 넘겨 주면 자동으로 저장됩니다.\n현재 주소: $baseUrl"
             dialogTitle = "기본값: $DEFAULT_BASE_URL"
-            dialogMessage = "https:// 로 시작하는 애니24 주소 (예: https://a101.ohli24.net)"
+            dialogMessage = "https:// 로 시작하는 애니24 주소 (예: https://a102.ohli24.net)"
             setDefaultValue("")
             setOnPreferenceChangeListener { _, newValue ->
                 val input = (newValue as String).trim().trimEnd('/')
@@ -497,7 +529,7 @@ class Ohli24 : DiagSource("ohli24"), ConfigurableAnimeSource {
                     summary = "현재 주소: ${input.ifEmpty { DEFAULT_BASE_URL }}"
                     true
                 } else {
-                    Toast.makeText(ctx, "올바른 주소 형식이 아닙니다 (예: https://a101.ohli24.net)", Toast.LENGTH_LONG).show()
+                    Toast.makeText(ctx, "올바른 주소 형식이 아닙니다 (예: https://a102.ohli24.net)", Toast.LENGTH_LONG).show()
                     false
                 }
             }
@@ -508,7 +540,7 @@ class Ohli24 : DiagSource("ohli24"), ConfigurableAnimeSource {
 
     companion object {
         private const val PREF_DOMAIN_KEY = "pref_domain_key"
-        private const val DEFAULT_BASE_URL = "https://a101.ohli24.net"
+        private const val DEFAULT_BASE_URL = "https://a102.ohli24.net"
         private val OLD_BASE = Regex("""^https://(?:www\.)?ohli24\.net$""")
         private const val RATE_GAP_MS = 300L
         private const val LABEL = "애니24"
