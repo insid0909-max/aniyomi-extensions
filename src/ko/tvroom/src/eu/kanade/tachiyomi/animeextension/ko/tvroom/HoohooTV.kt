@@ -1035,6 +1035,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
         private val ANNOUNCED_REGEX = Regex("""(?<![a-z0-9.-])[a-z][a-z0-9]{1,7}\.hoohootv\d{2,}\.[a-z]{2,6}""", RegexOption.IGNORE_CASE)
         private const val SITE_MARKER = "HOOHOO TV"
         private val DISCOVER_LOCK = Any()
+
         // 앞 글자(두 글자였다가 2026-12-29 aio 세 글자로 바뀜 → 2~8자), 번호, 끝 이름. 안내 사이트 www.hoohootv1.com 은 번호가 한 자리라 빠짐
         private val SUBDOMAIN_REGEX = Regex("""^([a-z][a-z0-9]{1,7})\.hoohootv(\d{2,})\.([a-z]{2,6})$""")
         private const val DEFAULT_BASE_URL = "https://aio.hoohootv483.xyz"
