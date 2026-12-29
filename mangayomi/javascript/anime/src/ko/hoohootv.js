@@ -1,21 +1,21 @@
 const mangayomiSources = [{
     "name": "후후티비",
     "lang": "ko",
-    "baseUrl": "https://pf.hoohootv483.xyz",
+    "baseUrl": "https://aio.hoohootv483.xyz",
     "apiUrl": "",
     "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/tvroom/res/mipmap-xxhdpi/tv_icon.png",
     "typeSource": "single",
     "itemType": 1,
     "isNsfw": false,
     "hasCloudflare": false,
-    "version": "0.2.31",
+    "version": "0.2.32",
     "dateFormat": "",
     "dateFormatLocale": "",
     "pkgPath": "anime/src/ko/hoohootv.js"
 }];
 const HH_UA="Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36";
 const HH_CATS=[["TV 전체","/tv/all"],["드라마","/tv/드라마"],["예능","/tv/Reality"],["토크쇼","/tv/Talk"],["TV 코미디","/tv/코미디"],["TV 애니메이션","/tv/애니메이션"],["TV 다큐멘터리","/tv/다큐멘터리"],["키즈","/tv/Kids"],["영화 전체","/movie/all"],["영화 - 액션","/movie/액션"],["영화 - 코미디","/movie/코미디"],["영화 - 스릴러","/movie/스릴러"],["영화 - 로맨스","/movie/로맨스"],["영화 - 공포","/movie/공포"],["영화 - 범죄","/movie/범죄"],["영화 - 애니메이션","/movie/애니메이션"],["영화 - 다큐멘터리","/movie/다큐멘터리"]];
-const first=(n,s)=>{const a=n?n.select(s):[];return a.length?a[0]:null},attr=(n,k)=>String(n?.attr(k)||"").trim(),text=n=>String(n?.text||"").replace(/\s+/g," ").trim(),decode=s=>String(s||"").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#0?39;/g,"'").replace(/\\\//g,"/"),origin=u=>/^https?:\/\/[^/?#]+/i.exec(String(u||""))?.[0]||"",site=u=>/^https:\/\/[a-z]{2}\.hoohootv\d+\.xyz$/i.test(String(u));
+const first=(n,s)=>{const a=n?n.select(s):[];return a.length?a[0]:null},attr=(n,k)=>String(n?.attr(k)||"").trim(),text=n=>String(n?.text||"").replace(/\s+/g," ").trim(),decode=s=>String(s||"").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#0?39;/g,"'").replace(/\\\//g,"/"),origin=u=>/^https?:\/\/[^/?#]+/i.exec(String(u||""))?.[0]||"",site=u=>/^https:\/\/[a-z][a-z0-9]{1,7}\.hoohootv\d{2,}\.[a-z]{2,6}$/i.test(String(u));
 function absolute(b,v){const u=decode(v).trim();if(/^https?:\/\//i.test(u))return u;if(u.startsWith("//"))return "https:"+u;if(!u||u.startsWith("#")||/^[a-z][a-z0-9+.-]*:/i.test(u))return "";const o=origin(b),p=u.startsWith("/")?u:b.slice(o.length).replace(/[?#].*$/,"").replace(/[^/]*$/,"")+u,a=[];for(const x of p.split("/")){if(x==="..")a.pop();else if(x&&x!==".")a.push(x)}return o+"/"+a.join("/")}
 function detail(u){const m=/\/detail\/([A-Za-z0-9_-]+)\/?/.exec(String(u||""));if(!m)throw Error("작품 주소 오류");return "/detail/"+m[1]+"/"}
 function date(s){const m=/(20\d{2})[-.](\d{1,2})[-.](\d{1,2})/.exec(String(s||""));if(!m)return null;const t=Date.UTC(+m[1],+m[2]-1,+m[3]),d=new Date(t);return d.getUTCFullYear()===+m[1]&&d.getUTCMonth()===+m[2]-1&&d.getUTCDate()===+m[3]?String(t-32400000):null}
@@ -71,7 +71,7 @@ get client(){return this._client||(this._client=new Client({timeout:6,connectTim
 getHeaders(u){const o=origin(u)||this.getBaseUrl();return {"User-Agent":HH_UA,Referer:o+"/"}}
 async request(u,r){const h={Referer:r||this.getBaseUrl()+"/"};try{return await this.client.get(u,h)}catch(_){if(/timeout|timed out|redirect/i.test(String((_&&_.message)||_)))throw _;return this.client.get(u,{...h,"User-Agent":webUa()||HH_UA})}}
 async adopt(u){if(!site(u))return false;const r=await this.request(u+"/home",u+"/");if(Number(r.statusCode)!==200||!String(r.body).includes("/detail/"))return false;this._site=u;this.save("auto_domain",u);this._cache?.clear();return true}
-async discover(){if(this.pref("auto","true")==="false"||Date.now()-Number(this.pref("discover_at","0"))<60000)return false;this.save("discover_at",Date.now());const c=[];try{const r=await this.client.get("https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json",{}),u=String(JSON.parse(String(r.body||"{}")).domains?.hoohootv?.baseUrl||"").replace(/\/+$/,"");if(site(u))c.push(u)}catch(_){}try{const r=await this.request("https://telegra.ph/%ED%9B%84%ED%9B%84%ED%8B%B0%EB%B9%84-%EC%B5%9C%EC%8B%A0-%EC%A3%BC%EC%86%8C-09-03");for(const u of String(r.body||"").match(/https:\/\/[a-z]{2}\.hoohootv\d+\.xyz/gi)||[])c.push(u.toLowerCase())}catch(_){}for(const u of [...new Set(c)].slice(0,4))if(u!==this.getBaseUrl()&&await this.adopt(u)){if(this.pref("domain").trim())this.save("domain",u);return true}return false}
+async discover(){if(this.pref("auto","true")==="false"||Date.now()-Number(this.pref("discover_at","0"))<60000)return false;this.save("discover_at",Date.now());const c=[];try{const r=await this.client.get("https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/domains.json",{}),u=String(JSON.parse(String(r.body||"{}")).domains?.hoohootv?.baseUrl||"").replace(/\/+$/,"");if(site(u))c.push(u)}catch(_){}try{const r=await this.request("https://telegra.ph/%ED%9B%84%ED%9B%84%ED%8B%B0%EB%B9%84-%EC%B5%9C%EC%8B%A0-%EC%A3%BC%EC%86%8C-09-03");for(const u of String(r.body||"").match(/https:\/\/[a-z][a-z0-9]{1,7}\.hoohootv\d{2,}\.[a-z]{2,6}/gi)||[])c.push(u.toLowerCase())}catch(_){}for(const u of [...new Set(c)].slice(0,4))if(u!==this.getBaseUrl()&&await this.adopt(u)){if(this.pref("domain").trim())this.save("domain",u);return true}return false}
 async html(p,page=1){let r;const U=this.getBaseUrl()+String(p).replace(/[^\x00-\x7f]+/g,encodeURIComponent);if(this.gateOn(U)){const g0=await this.gatePage(U,true);if(g0.html)return g0.html}try{r=await this.request(U)}catch(_){const em=String((_&&_.message)||_);if(/timeout|timed out/i.test(em))throw Error(AUTH_SLOW+" [목록·작품 · "+U.replace(/^https?:\/\//,"").split("?")[0].substring(0,50)+"]");if(/redirect/i.test(em)){this.save("gate_at",Date.now());const g=await this.gatePage(U);if(g.html)return g.html;throw Error("후후티비 작품 화면을 받지 못했어요(사이트가 다른 주소로 계속 넘김). 웹뷰로 이 작품을 한 번 연 뒤 다시 불러오세요. [넘김 "+g.hops.join(" → ").substring(0,110)+"]")}if(await this.discover())return this.html(p,page);throw Error("후후티비 연결 실패. 현재 주소를 확인해 주세요. ["+em.replace(/\s+/g," ").substring(0,90)+"]")}let s=Number(r.statusCode),b=String(r.body||"");if(s===451)throw Error("HTTP 451: 접근이 제한되었습니다.");if(secIs(s,b)){const w=await secPass(U,15000);if(w)return w;try{const r2=await this.request(U);s=Number(r2.statusCode);b=String(r2.body||"")}catch(_){}if(secIs(s,b))throw Error(secKind(s,b)+"을 자동으로 마치지 못했어요. 오른쪽 위 지구본(웹뷰)으로 한 번 열었다 닫은 뒤 다시 불러오세요. [목록·작품 · HTTP "+s+" · "+U.replace(/^https?:\/\//,"").split("?")[0].substring(0,50)+"]")}if(s===404&&page>1)return "";if(s>=500&&await this.discover())return this.html(p,page);if(s!==200)throw Error("후후티비 HTTP "+s);return b}
 cards(h){const out=[],seen=new Set(),hit=this.cards0(h,out,seen);if(out.length)return out;for(const a of new Document(h).select("a[href*='/detail/']")){const i=first(a,"img");if(!i)continue;let link;try{link=detail(attr(a,"href"))}catch(_){continue}const name=attr(i,"alt")||attr(a,"title");if(!name||seen.has(link))continue;seen.add(link);out.push({name,link,imageUrl:absolute(this.getBaseUrl()+"/",attr(i,"data-src")||attr(i,"src"))})}return out}
 cards0(h,out,seen){for(const box of new Document(h).select("li")){const a=first(box,"a.thumb[href*='/detail/']")||first(box,"a[href*='/detail/']"),i=first(a,"img");if(!a||!i)continue;let link;try{link=detail(attr(a,"href"))}catch(_){continue}const name=text(first(box,".subject a"))||attr(i,"alt")||attr(a,"title");if(!name||seen.has(link))continue;seen.add(link);out.push({name,link,imageUrl:absolute(this.getBaseUrl()+"/",attr(i,"data-src")||attr(i,"src"))})}return out}
@@ -79,7 +79,7 @@ async listing(p,n){if(!Number.isSafeInteger(n)||n<1)throw Error("목록 페이�
 get supportsLatest(){return true}
 getPopular(n){const i=Number(this.pref("popular","-1"));return this.listing(HH_CATS[i]?.[1]||"/popular",n)}
 getLatestUpdates(n){const i=Number(this.pref("latest","-1"));return this.listing(HH_CATS[i]?.[1]||"/tv/all",n)}
-async search(q,n,f){q=String(q||"").trim();const m=/^(?:https?:\/\/)?([a-z]{2}\.hoohootv\d+\.xyz)(\/[^#]*)?$/i.exec(q);if(m){if(!await this.adopt("https://"+m[1]))throw Error("새 주소에서 작품 목록을 확인하지 못했습니다.");this.save("domain","https://"+m[1]);if((m[2]||"").startsWith("/detail/")){if(n>1)return {list:[],hasNextPage:false};const d=await this.getDetail(m[2]);return {list:[{name:d.name,link:d.link,imageUrl:d.imageUrl}],hasNextPage:false}}return this.getPopular(n)}if(q)return this.listing("/search?sfl=common_title%7C%7Cseason_title%7C%7Ctag_title&sop=and&query="+encodeURIComponent(q),n);const state=t=>Number((f||[]).find(x=>x.type===t)?.state)||0,i=Math.max(0,Math.min(state("category"),HH_CATS.length-1)),r=state("rule");if(r===1)this.save("popular",i);if(r===2)this.save("latest",i);if(r===3||r===5)this.save("popular",-1);if(r===4||r===5)this.save("latest",-1);return this.listing(HH_CATS[i][1],n)}
+async search(q,n,f){q=String(q||"").trim();const m=/^(?:https?:\/\/)?([a-z][a-z0-9]{1,7}\.hoohootv\d{2,}\.[a-z]{2,6})(\/[^#]*)?$/i.exec(q);if(m){if(!await this.adopt("https://"+m[1]))throw Error("새 주소에서 작품 목록을 확인하지 못했습니다.");this.save("domain","https://"+m[1]);if((m[2]||"").startsWith("/detail/")){if(n>1)return {list:[],hasNextPage:false};const d=await this.getDetail(m[2]);return {list:[{name:d.name,link:d.link,imageUrl:d.imageUrl}],hasNextPage:false}}return this.getPopular(n)}if(q)return this.listing("/search?sfl=common_title%7C%7Cseason_title%7C%7Ctag_title&sop=and&query="+encodeURIComponent(q),n);const state=t=>Number((f||[]).find(x=>x.type===t)?.state)||0,i=Math.max(0,Math.min(state("category"),HH_CATS.length-1)),r=state("rule");if(r===1)this.save("popular",i);if(r===2)this.save("latest",i);if(r===3||r===5)this.save("popular",-1);if(r===4||r===5)this.save("latest",-1);return this.listing(HH_CATS[i][1],n)}
 async getDetail(u){const p=detail(u),h=await this.html(p),d=new Document(h),name=(attr(first(d,"meta[property='og:title']"),"content")||text(first(d,".share-title h1"))).replace(/\s*-\s*후후티비\s*$/,"").trim(),a=episodes(h);if(!name||!a.length)throw Error("작품 또는 회차 정보를 읽지 못했습니다.");const movie=a.length===1&&!a[0].date&&(!String(a[0].episode||"").trim()||Number(a[0].episode)===0||d.select(".share-title .datetime-hit a[href*='/movie/']").length>0||new RegExp("(^|[^0-9])"+String(a[0].episode).trim().replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"($|[^0-9])").test(name)),multi=new Set(a.map(e=>e.season)).size>1,list=a.map((e,i)=>({name:movie?"1. 본편":i+1+". "+e.label,url:p+"?season="+e.season+"&episode="+encodeURIComponent(e.episode),dateUpload:e.date,scanlator:multi?"시즌"+e.season:""})).reverse(),latest=Math.max(0,...a.map(e=>Number(e.date)||0));return {name,link:p,imageUrl:absolute(this.getBaseUrl()+"/",attr(first(d,"meta[property='og:image']"),"content")),description:text(first(d,".overview")),genre:d.select(".share-title .datetime-hit a").map(text).filter(Boolean),status:movie?1:latest?(Date.now()-latest<21*86400000?0:1):5,episodes:list,chapters:list}}
 async castVideo(t, e, r) {
     if ("function" != typeof createHlsProxyUrl)
@@ -736,7 +736,7 @@ function hhDiag(lines) {
             new SharedPreferences().setString(PKEY, JSON.stringify(o));
         } catch (e) { /* 저장 못 해도 동작엔 영향 없음 */ }
     };
-    const nowHost = (self, u) => { try { return String(u).replace(/^https?:\/\/[a-z]{2}\.hoohootv\d+\.[a-z]{2,6}/i, self.getBaseUrl()); } catch (e) { return u; } };
+    const nowHost = (self, u) => { try { return String(u).replace(/^https?:\/\/[a-z][a-z0-9]{1,7}\.hoohootv\d{2,}\.[a-z]{2,6}/i, self.getBaseUrl()); } catch (e) { return u; } };
     const cardsBase = DefaultExtension.prototype.cards;
     DefaultExtension.prototype.cards = function () {
         const out = cardsBase.apply(this, arguments), add = {};
@@ -793,15 +793,17 @@ const HH_GUIDE_URL = "https://telegra.ph/%ED%9B%84%ED%9B%84%ED%8B%B0%EB%B9%84-%E
 (function () {
     const proto = DefaultExtension.prototype;
     const hostOf = (u) => String(u || "").replace(/^https?:\/\//, "").replace(/[/?#].*$/, "").toLowerCase();
-    // 후후티비 주소는 앞 두 글자(hs→ht→hu→hv…)와 가운데 번호(483)가 같이 바뀜 → 번호가 크거나, 같으면 앞 글자가 뒤인 것이 새 주소
-    const keyOf = (h) => { const m = /^([a-z]{2})\.hoohootv(\d+)\.[a-z]{2,6}$/.exec(h); return m ? [Number(m[2]), m[1]] : null; };
-    const newer = (a, b) => { const x = keyOf(a), y = keyOf(b); if (!x || !y) return false; return x[0] !== y[0] ? x[0] > y[0] : x[1] > y[1]; };
+    // 후후티비 주소는 앞 글자(hs→ht→…→ih→aio, 2026-12-29 세 글자로 늘어남)와 가운데 번호(483)가 바뀜 → 번호가 크거나, 같으면 앞 글자가 길거나 뒤인 것이 새 주소
+    const keyOf = (h) => { const m = /^([a-z][a-z0-9]{1,7})\.hoohootv(\d{2,})\.[a-z]{2,6}$/.exec(h); return m ? [Number(m[2]), m[1]] : null; };
+    const newer = (a, b) => { const x = keyOf(a), y = keyOf(b); if (!x || !y) return false; return x[0] !== y[0] ? x[0] > y[0] : x[1].length !== y[1].length ? x[1].length > y[1].length : x[1] > y[1]; };
+    // 안내 글에 적힌 주소는 늘 지금 쓰는 주소라, 번호가 같으면 앞 글자 순서와 상관없이 따라감 (글자가 vd→ct 처럼 되돌아가기도 함)
+    const fromGuide = (h, cur) => { const x = keyOf(h), y = keyOf(cur); return h !== cur && !!x && (!y || x[0] >= y[0]); };
     const stamp = () => { const d = new Date(Date.now() + 9 * 3600000), p = (n) => String(n).padStart(2, "0"); return p(d.getUTCMonth() + 1) + "." + p(d.getUTCDate()) + " " + p(d.getUTCHours()) + ":" + p(d.getUTCMinutes()); };
 
     // ① 주소 따라가기: 6시간에 한 번 저장소 주소 목록(domains.json)과 공개 안내 글을 보고, 지금 주소보다 새 주소가 진짜 사이트로 열리면 바꿈
     proto.followWork = async function () {
         const cur = hostOf(this.getBaseUrl());
-        const found = new Set();
+        const found = new Set(), guide = new Set();
         try {
             const r = await this.client.get(HH_DOMAINS_URL, {});
             const j = JSON.parse(String(r.body || "{}"));
@@ -810,10 +812,10 @@ const HH_GUIDE_URL = "https://telegra.ph/%ED%9B%84%ED%9B%84%ED%8B%B0%EB%B9%84-%E
         } catch (_) { /* 안내 글로 */ }
         try {
             const r = await this.client.get(HH_GUIDE_URL, { "User-Agent": HH_UA });
-            for (const h of String(r.body || "").match(/[a-z]{2}\.hoohootv\d+\.[a-z]{2,6}/gi) || []) if (keyOf(h.toLowerCase())) found.add(h.toLowerCase());
+            for (const h of String(r.body || "").match(/[a-z0-9.-]*hoohootv\d+\.[a-z]{2,6}/gi) || []) if (keyOf(h.toLowerCase())) { found.add(h.toLowerCase()); guide.add(h.toLowerCase()); }
         } catch (_) { /* 목록만 */ }
         if (!found.size) return this.save("listed_note", stamp() + " 목록 못 받음");
-        const cands = [...found].filter((h) => newer(h, cur)).sort((a, b) => (newer(a, b) ? -1 : 1));
+        const cands = [...found].filter((h) => (guide.has(h) ? fromGuide(h, cur) : newer(h, cur) && !guide.has(cur))).sort((a, b) => keyOf(b)[0] - keyOf(a)[0] || guide.has(b) - guide.has(a) || (newer(a, b) ? -1 : 1));
         if (!cands.length) return this.save("listed_note", stamp() + " 같음 (" + cur + ")");
         for (const h of cands) {
             if (await this.adopt("https://" + h)) {
@@ -914,6 +916,16 @@ DefaultExtension.prototype.gateOn = function (U) {
     return /\/detail\//.test(String(U || "")) && (Number(this.pref("gate_ok_at", "0")) || 0) > 0;
     // 이전: Date.now() - gate_ok_at < 3 * 86400000; // 0.2.25: 6시간 → 3일 (앱 쓰는 간격이 6시간보다 길어 그날 첫 작품이 늘 7초 실패를 거쳤음, 기록 12-02 21:25·12-03 05:36)
 };
+// 0.2.32 (2026-12-29): 옛 주소가 넘겨 준 끝에서 진짜 후후티비 화면을 받았으면 그 주소를 바로 저장 — 추가 요청 없음, 다음부터 넘김 없이 바로 열림
+DefaultExtension.prototype.learnHost = function (U, host) {
+    const to = "https://" + String(host || "").toLowerCase(), from = this.getBaseUrl();
+    if (this.pref("auto", "true") === "false" || !site(to) || to === from || origin(U).toLowerCase() !== from.toLowerCase()) return;
+    const num = (u) => Number((/hoohootv(\d+)/i.exec(u) || [])[1]) || 0;
+    if (num(to) < num(from)) return;
+    this._site = to;
+    this.save("auto_domain", to);
+    if (this.pref("domain").trim()) this.save("domain", to);
+};
 DefaultExtension.prototype.gatePage = async function (U, quick) {
     const c = this._gc || (this._gc = new Client({ useDartHttpClient: true, followRedirects: false, timeout: 8, connectTimeout: 5 }));
     try { c.__tag = "따라가기"; } catch (e) { /* 속도 기록 표시용 */ }
@@ -952,7 +964,7 @@ DefaultExtension.prototype.gatePage = async function (U, quick) {
             const b = String(r.body || "");
             // 0.2.17: 작품 화면을 요청했으면 회차 자료(episodes-data)가 있는 화면만 — 사이트가 첫 화면으로 넘기면 "/detail/" 링크만 보고 작품 화면으로 착각했음
             const wantDetail = /\/detail\//.test(U) && !/[?&]episode=/.test(U);
-            if (code === 200 && /hoohootv\d+\./i.test(host) && HH_REAL.test(b) && (!wantDetail || /episodes-data/i.test(b))) return b;
+            if (code === 200 && /hoohootv\d+\./i.test(host) && HH_REAL.test(b) && (!wantDetail || /episodes-data/i.test(b))) { this._lastHost = host; return b; }
             return "";
         }
         return "";
@@ -960,7 +972,7 @@ DefaultExtension.prototype.gatePage = async function (U, quick) {
     const first = this.pref("gate_mode", "app") === "jar" ? [true, false] : [false, true];
     for (const useJar of first) {
         const b = await run(useJar);
-        if (b) { keep(); this.save("gate_mode", useJar ? "jar" : "app"); if (/\/detail\//.test(U)) this.save("gate_ok_at", Date.now()); return { html: b, hops }; }
+        if (b) { keep(); this.learnHost(U, this._lastHost); this.save("gate_mode", useJar ? "jar" : "app"); if (/\/detail\//.test(U)) this.save("gate_ok_at", Date.now()); return { html: b, hops }; }
     }
     keep();
     if (quick) return { html: "", hops };

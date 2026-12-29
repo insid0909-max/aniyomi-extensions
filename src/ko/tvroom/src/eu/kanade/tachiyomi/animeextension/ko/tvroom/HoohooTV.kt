@@ -95,7 +95,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
     }
 
     private fun hostNumber(url: String): Int =
-        SUBDOMAIN_REGEX.matchEntire(url.substringAfter("://").substringBefore('/'))?.groupValues?.get(3)?.toIntOrNull() ?: 0
+        SUBDOMAIN_REGEX.matchEntire(url.substringAfter("://").substringBefore('/'))?.groupValues?.get(2)?.toIntOrNull() ?: 0
 
     override val client: OkHttpClient = network.client.newBuilder()
         .apply { interceptors().add(0, FriendlyNet) }
@@ -149,7 +149,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
     }
 
     // ================= 도메인 자동 찾기 =================
-    // 주소가 fo.hoohootv459.xyz → fp → bd.hoohootv460.xyz → dw.hoohootv461.xyz → au.hoohootv462.xyz 처럼 앞 두 글자가 바뀌거나(아무 글자로) 숫자가 바뀜.
+    // 주소가 fo.hoohootv459.xyz → fp → bd.hoohootv460.xyz → dw.hoohootv461.xyz → au.hoohootv462.xyz 처럼 앞 글자가 바뀌거나(아무 글자로) 숫자가 바뀜.
     // 두 글자가 통째로 바뀌면 짐작할 수 없어서, 주소 안내 사이트에 적힌 주소와 옛 주소가 넘겨 주는 주소를 먼저 씀.
     // 접속이 안 되거나 막히면 다음 글자·숫자 주소를 차례로 열어 보고, 진짜 후후티비인 주소를 저장해 다시 요청한다.
     private fun autoDomain(): Boolean = prefs()?.getBoolean(PREF_AUTO_DOMAIN, true) ?: true
@@ -184,7 +184,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
                 if (!isListPath(req)) return res
                 res.close()
                 val why = probeNote().take(90).let { if (it.isEmpty()) "" else " [$it]" }
-                throw java.io.IOException("후후티비 주소가 바뀐 것 같아요. 웹뷰로 열어 새 주소를 확인한 뒤 그 주소(예: at.hoohootv465.xyz)를 검색창에 붙여 넣어 주세요.$why")
+                throw java.io.IOException("후후티비 주소가 바뀐 것 같아요. 웹뷰로 열어 새 주소를 확인한 뒤 그 주소(예: aio.hoohootv483.xyz)를 검색창에 붙여 넣어 주세요.$why")
             }
             res.close()
             return retryOn(found)
@@ -242,12 +242,13 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
      */
     private fun cookieHosts(currentHost: String, sameNumber: Boolean): List<String> = runCatching {
         val m = SUBDOMAIN_REGEX.matchEntire(currentHost) ?: return emptyList()
-        val n = m.groupValues[3].toIntOrNull() ?: return emptyList()
-        val tld = m.groupValues[4]
+        val n = m.groupValues[2].toIntOrNull() ?: return emptyList()
+        val tld = m.groupValues[3]
+        val head = m.groupValues[1].dropLast(2) // 세 글자 이상이면 앞부분은 그대로 두고 끝 두 글자만 바꿔 봄
         val cm = android.webkit.CookieManager.getInstance()
         val abc = "abcdefghijklmnopqrstuvwxyz"
         (n + 3 downTo if (sameNumber) n else n + 1).asSequence()
-            .flatMap { num -> abc.asSequence().flatMap { a -> abc.asSequence().map { b -> "$a$b.hoohootv$num.$tld" } } }
+            .flatMap { num -> abc.asSequence().flatMap { a -> abc.asSequence().map { b -> "$head$a$b.hoohootv$num.$tld" } } }
             .filter { it != currentHost && !cm.getCookie("https://$it").isNullOrEmpty() }
             .take(5).toList()
     }.getOrDefault(emptyList())
@@ -311,10 +312,11 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
             lastDiscover = now
         }
         val m = SUBDOMAIN_REGEX.matchEntire(currentHost) ?: return null
-        val (first, second, num, tld) = m.destructured
+        val (prefix, num, tld) = m.destructured
+        val first = prefix.dropLast(1)
         val n = num.toIntOrNull() ?: return null
         val abc = "abcdefghijklmnopqrstuvwxyz"
-        val start = abc.indexOf(second[0])
+        val start = abc.indexOf(prefix.last()).coerceAtLeast(0)
         val plain = probeClient
         // 주소 안내 사이트에 적힌 후후티비 주소들 (번호 큰 것 먼저)
         // 안내 사이트 첫 화면은 이제 소개 글뿐이고, /home 이 "최신 주소 안내" 글로 넘겨 줌 (한국에서만) → 둘 다 + 옛 주소가 넘겨 준 글
@@ -330,10 +332,10 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
             ).let { body ->
             ANNOUNCED_REGEX.findAll(body).map { it.value.lowercase() }
                 .filter { SUBDOMAIN_REGEX.matches(it) }.distinct()
-                .sortedByDescending { SUBDOMAIN_REGEX.matchEntire(it)!!.groupValues[3].toInt() }.toList()
+                .sortedByDescending { SUBDOMAIN_REGEX.matchEntire(it)!!.groupValues[2].toInt() }.toList()
         }
-        fun numOf(h: String) = SUBDOMAIN_REGEX.matchEntire(h)?.groupValues?.get(3)?.toIntOrNull() ?: 0
-        // 1) 주소 안내 사이트에 적힌 주소만 먼저 확인 (앞 두 글자가 통째로 바뀌어도 찾음, 몇 초면 끝남).
+        fun numOf(h: String) = SUBDOMAIN_REGEX.matchEntire(h)?.groupValues?.get(2)?.toIntOrNull() ?: 0
+        // 1) 주소 안내 사이트에 적힌 주소만 먼저 확인 (앞 글자가 통째로 바뀌어도 찾음, 몇 초면 끝남).
         //    가볍게 확인할 때는 번호가 더 크거나, 같은 번호라도 지금 주소가 안내에서 빠진 경우만
         val fromPortal = announced.filter { h ->
             h != currentHost && (!newerOnly || numOf(h) > n || (numOf(h) == n && currentHost !in announced))
@@ -346,9 +348,9 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
         // 옛 주소가 넘겨 준 글·hoohootv1.com 화면의 주소는 확인한 뒤에만 씀. 지금 주소가 끊겼을 때만 — 1시간마다 하는 가벼운 확인은
         // 확인이 통과한 주소로만 옮김 (2026-11-18 예전 fs.465 는 잘 되는데 새 483 은 휴대폰 앱에서 "연결 실패" → 잘 되던 주소를 버리게 됨)
         if (!newerOnly) trustAnnounced(trustedHosts(guideBody), currentHost)?.let { return it }
-        // 2) 못 찾으면 짐작: 숫자 +1 ~ +3 에서 같은 두 글자 → 모든 둘째 글자 (가까운 글자부터), 같은 숫자의 다음 글자들.
-        //    1시간마다 하는 가벼운 확인에서는 같은 두 글자의 다음 번호만
-        val newer = (1..3).map { d -> "$first$second.hoohootv${n + d}.$tld" } +
+        // 2) 못 찾으면 짐작: 숫자 +1 ~ +3 에서 같은 앞 글자 → 모든 끝 글자 (가까운 글자부터), 같은 숫자의 다음 글자들.
+        //    1시간마다 하는 가벼운 확인에서는 같은 앞 글자의 다음 번호만
+        val newer = (1..3).map { d -> "$prefix.hoohootv${n + d}.$tld" } +
             (1..3).flatMap { d -> (0 until 26).map { "$first${abc[(start + it) % 26]}.hoohootv${n + d}.$tld" } }
         val same = (1 until 26).map { "$first${abc[(start + it) % 26]}.hoohootv$n.$tld" }
         val guesses = if (newerOnly) newer.take(3) else same + newer
@@ -362,7 +364,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
 
     /** 지금 주소가 끊겼을 때만: 믿는 주소 중 지금보다 번호가 같거나 큰 것, 번호가 가장 큰 것 (확인 없이) */
     private fun trustAnnounced(trusted: List<String>, currentHost: String): String? {
-        fun numOf(h: String) = SUBDOMAIN_REGEX.matchEntire(h)?.groupValues?.get(3)?.toIntOrNull() ?: 0
+        fun numOf(h: String) = SUBDOMAIN_REGEX.matchEntire(h)?.groupValues?.get(2)?.toIntOrNull() ?: 0
         val cur = numOf(currentHost)
         val pick = trusted.filter { it != currentHost && SUBDOMAIN_REGEX.matches(it) && numOf(it) >= cur }
             .maxByOrNull { numOf(it) } ?: return null
@@ -412,7 +414,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
             val found = futures.mapNotNull { runCatching { it.get() }.getOrNull() }.filter { it != currentHost }
             saveProbeNote(candidates, notes)
             // 열리는 주소 중 번호가 가장 큰 것 (같으면 후보 순서대로)
-            found.maxByOrNull { SUBDOMAIN_REGEX.matchEntire(it)?.groupValues?.get(3)?.toIntOrNull() ?: 0 }
+            found.maxByOrNull { SUBDOMAIN_REGEX.matchEntire(it)?.groupValues?.get(2)?.toIntOrNull() ?: 0 }
         } finally {
             pool.shutdown()
         }
@@ -923,7 +925,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
     }
 
     // 맨 위에 최근 업데이트 내역(📝)
-    // 맨 위에 지금 주소(📡)·마지막 주소 확인 결과(🔎, 숫자 앞 두 글자.번호)
+    // 맨 위에 지금 주소(📡)·마지막 주소 확인 결과(🔎, 숫자 앞 글자.번호)
     override fun getFilterList(): AnimeFilterList {
         val base = ExtStatus.withNotes("hoohootv", baseFilters())
         val host = baseUrl.substringAfter("://")
@@ -998,7 +1000,7 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
         androidx.preference.SwitchPreferenceCompat(ctx).apply {
             key = PREF_AUTO_DOMAIN
             title = "도메인 자동 찾기$same"
-            summary = "접속이 안 되면 바로, 접속돼도 10분마다 주소 안내 사이트(hoohootv1.com·텔레그래프 최신 주소 안내 글)에 적힌 새 주소를 먼저 확인합니다 (앞 두 글자가 바뀌어도). 못 찾으면 다음 글자·번호 주소를 짐작해 찾습니다."
+            summary = "접속이 안 되면 바로, 접속돼도 10분마다 주소 안내 사이트(hoohootv1.com·텔레그래프 최신 주소 안내 글)에 적힌 새 주소를 먼저 확인합니다 (앞 글자가 바뀌거나 길어져도). 못 찾으면 다음 글자·번호 주소를 짐작해 찾습니다."
             setDefaultValue(true)
             setOnPreferenceChangeListener { _, v ->
                 share(PREF_AUTO_DOMAIN, v)
@@ -1025,16 +1027,17 @@ class HoohooTV(private val kind: Int = KIND_ALL) : DiagSource("hoohootv"), Confi
         private const val NEWER_CHECK_MS = 600_000L
         private const val COOKIE_SCAN_MS = 30_000L
         private val LIST_PATHS = listOf("/home", "/tv", "/movie", "/popular")
-        private val PASTED_HOST_REGEX = Regex("""(?:https?://)?([a-z]{2}\.hoohootv\d+\.[a-z]{2,6})""", RegexOption.IGNORE_CASE)
+        private val PASTED_HOST_REGEX = Regex("""(?<![a-z0-9.-])([a-z][a-z0-9]{1,7}\.hoohootv\d{2,}\.[a-z]{2,6})""", RegexOption.IGNORE_CASE)
         private const val PREF_AUTO_FOUND = "pref_auto_found_domain"
         private const val PREF_MANUAL_DEAD = "pref_manual_dead_host"
         private const val PORTAL_URL = "https://hoohootv1.com/"
         private const val GUIDE_URL = "https://telegra.ph/%ED%9B%84%ED%9B%84%ED%8B%B0%EB%B9%84-%EC%B5%9C%EC%8B%A0-%EC%A3%BC%EC%86%8C-09-03"
-        private val ANNOUNCED_REGEX = Regex("""[a-z]{2}\.hoohootv\d+\.[a-z]{2,6}""", RegexOption.IGNORE_CASE)
+        private val ANNOUNCED_REGEX = Regex("""(?<![a-z0-9.-])[a-z][a-z0-9]{1,7}\.hoohootv\d{2,}\.[a-z]{2,6}""", RegexOption.IGNORE_CASE)
         private const val SITE_MARKER = "HOOHOO TV"
         private val DISCOVER_LOCK = Any()
-        private val SUBDOMAIN_REGEX = Regex("""^([a-z])([a-z])\.hoohootv(\d+)\.([a-z]{2,6})$""")
-        private const val DEFAULT_BASE_URL = "https://je.hoohootv483.xyz"
+        // 앞 글자(두 글자였다가 2026-12-29 aio 세 글자로 바뀜 → 2~8자), 번호, 끝 이름. 안내 사이트 www.hoohootv1.com 은 번호가 한 자리라 빠짐
+        private val SUBDOMAIN_REGEX = Regex("""^([a-z][a-z0-9]{1,7})\.hoohootv(\d{2,})\.([a-z]{2,6})$""")
+        private const val DEFAULT_BASE_URL = "https://aio.hoohootv483.xyz"
         private const val RATE_GAP_MS = 350L
         private const val POSTER_RETRY_MS = 800L
         private val CF_CHALLENGE = Regex("""<title>\s*Just a moment|id=["']cf-chl|challenge-platform|cf_chl_opt""", RegexOption.IGNORE_CASE)
