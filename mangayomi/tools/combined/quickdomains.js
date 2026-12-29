@@ -50,25 +50,35 @@ async function answers(host) {
         const cur = plain(v.baseUrl);
         if (!cur) continue;
         const cands = [];
+        const guides = (config.guides || []).filter((x) => x.key === key);
+        // sameNumber (후후티비, 2026-12-29): 번호는 그대로인데 앞 글자만 하루 한두 번 바뀌는 사이트 → 번호가 같아도 옛 번호만 아니면 새 주소로 봄
+        const letters = guides.some((g) => g.sameNumber);
+        const brandNum = (h) => (/([a-z]+)(\d+)\.[a-z]+$/.exec(h) || []).slice(1).join("|");
+        const next = (h) => newer(h, cur) || (letters && h !== cur && !!brandNum(cur) && brandNum(h) === brandNum(cur));
         // ① 지금 주소가 넘겨 주는 곳
         const r = await get("https://" + cur + "/", true);
         if (r && r.status >= 300 && r.status < 400) {
             const to = plain(r.headers.get("location"));
-            if (newer(to, cur)) cands.push({ host: to, why: "옛 주소가 넘겨 줌" });
+            if (next(to)) cands.push({ host: to, why: "옛 주소가 넘겨 줌" });
         }
         // ② 안내 페이지에 적힌 주소
-        for (const g of (config.guides || []).filter((x) => x.key === key)) {
+        for (const g of guides) {
             const gr = await get(g.url, false);
             if (!gr || gr.status !== 200) continue;
             const text = await gr.text();
-            for (const h of new Set((text.match(new RegExp(g.regex, "gi")) || []).map(plain))) if (newer(h, cur)) cands.push({ host: h, why: "안내 페이지" });
+            for (const h of new Set((text.match(new RegExp(g.regex, "gi")) || []).map(plain))) if (next(h)) cands.push({ host: h, why: "안내 페이지" });
         }
         cands.sort((a, b) => (newer(a.host, b.host) ? -1 : newer(b.host, a.host) ? 1 : 0));
         for (const c of cands) {
             if (!(await answers(c.host))) continue;
+            // 앞 글자만 다른 주소는 순서를 알 수 없음 → 그 주소가 또 다른 곳으로 넘기면(안내 글이 늦게 고쳐진 옛 주소) 쓰지 않음
+            if (!newer(c.host, cur)) {
+                const again = await get("https://" + c.host + "/", true);
+                if (!again || (again.status >= 300 && again.status < 400)) continue;
+            }
             const www = /^https?:\/\/www\./.test(v.baseUrl) ? "www." : "";
             data.domains[key] = Object.assign({}, v, { baseUrl: "https://" + www + c.host, updated: new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10) });
-            changes.push({ key, from: cur, to: www + c.host, why: c.why });
+            changes.push({ key, from: cur, to: www + c.host, why: c.why, minor: !newer(c.host, cur) });
             break;
         }
     }
@@ -83,7 +93,7 @@ async function answers(host) {
             const { addNote, render, writeAll } = require(path.resolve(logJs));
             const log = JSON.parse(fs.readFileSync(logFile, "utf8"));
             const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
-            for (const c of changes) if (log.items && log.items[c.key]) addNote(log, c.key, day, `기본 주소 ${c.to} 로 자동 변경 (${c.why}, 30분 확인)`);
+            for (const c of changes) if (!c.minor && log.items && log.items[c.key]) addNote(log, c.key, day, `기본 주소 ${c.to} 로 자동 변경 (${c.why}, 30분 확인)`);
             fs.writeFileSync(logFile, JSON.stringify(log, null, 1) + "\n");
             if (mdFile) { if (writeAll) writeAll(log, mdFile, path.dirname(path.resolve(domainsFile || mdFile))); else fs.writeFileSync(mdFile, render(log)); }
         } catch (e) {
