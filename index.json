@@ -222,7 +222,7 @@
  {
   "name": "후후티비",
   "id": 1543270632,
-  "baseUrl": "https://hm.hoohootv483.xyz",
+  "baseUrl": "https://ih.hoohootv483.xyz",
   "lang": "ko",
   "typeSource": "single",
   "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-extensions/master/src/ko/tvroom/res/mipmap-xxhdpi/tv_icon.png",
@@ -266,7 +266,7 @@
  {
   "name": "Goodtoon 웹툰",
   "id": 870214002,
-  "baseUrl": "https://www.goodtoon018.com",
+  "baseUrl": "https://www.goodtoon019.com",
   "lang": "ko",
   "typeSource": "single",
   "iconUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-manga-extensions/gh-pages/icon/eu.kanade.tachiyomi.extension.ko.newxtoon.png",
@@ -276,7 +276,7 @@
   "hasCloudflare": true,
   "sourceCodeUrl": "https://raw.githubusercontent.com/insid0909-max/aniyomi-manga-extensions/gh-pages/mangayomi/goodtoon.js",
   "apiUrl": "",
-  "version": "0.3.96",
+  "version": "0.3.97",
   "isManga": true,
   "itemType": 0,
   "isFullData": false,
