@@ -3,11 +3,11 @@
   "note": "소스별 지금 주소. 확장이 스스로 새 주소를 못 찾을 때 이 주소를 먼저 확인함(진짜 사이트일 때만 씀). 바뀌면 baseUrl 만 고치면 됨(확장 업데이트 불필요).",
   "domains": {
     "marumaru": {
-      "baseUrl": "https://marumaru126.com",
-      "updated": "2026-12-31"
+      "baseUrl": "https://marumaru128.com",
+      "updated": "2027-01-01"
     },
     "hoohootv": {
-      "baseUrl": "https://akt.hoohootv483.xyz",
+      "baseUrl": "https://aku.hoohootv483.xyz",
       "updated": "2027-01-01"
     },
     "tvchak": {
